@@ -1,57 +1,94 @@
 /**
- * 数值配置的类型契约。
+ * 数值与内容配置的类型契约。
  * 所有价格、产量、阈值均以字符串形式保存的十进制数值表达，避免配置层直接依赖大数实现。
  */
 
-export interface ResourceDef {
-  id: string
+export type Phase = '0A' | '0B' | '0C' | '0D' | 'complete'
+
+export type ParticleGroupId = 'G1' | 'G2' | 'G3' | 'G4' | 'G5'
+
+export type ParticleId =
+  | 'darkMatter'
+  | 'up'
+  | 'down'
+  | 'electron'
+  | 'electronNeutrino'
+  | 'photon'
+  | 'charm'
+  | 'strange'
+  | 'muon'
+  | 'muonNeutrino'
+  | 'top'
+  | 'bottom'
+  | 'tau'
+  | 'tauNeutrino'
+  | 'gluon'
+  | 'W'
+  | 'Z'
+  | 'higgs'
+
+export type Decimals = 2 | 3 | 4
+
+export interface ParticleDef {
+  id: ParticleId
   name: string
   symbol: string
-  description: string
+  group: ParticleGroupId
+  /** 首次解锁消耗的能量，单位 Eₚ；每种另消耗 1 个弦模 */
+  unlockCost: string
+  /** 只写效果，不写理论解释 */
+  effect: string
 }
 
-/**
- * 升级效果按「等级线性叠加」结算：
- * - clickFlat：每级为对应资源的单次点击产出 +value；
- * - clickMultiplier：每级为对应资源点击产出 +value（value 为小数比例，0.25 表示 +25%）；
- * - productionFlat：每级为对应资源每秒产出 +value；
- * - productionMultiplier：每级为对应资源每秒产出 +value（小数比例，先累加再乘算）；
- * - timeFlowMultiplier：每级为宇宙时间流速 +value（小数比例，先累加再乘算，9 表示 ×10）。
- */
-export type UpgradeEffect =
-  | { type: 'clickFlat'; resourceId: string; value: number }
-  | { type: 'clickMultiplier'; resourceId: string; value: number }
-  | { type: 'productionFlat'; resourceId: string; value: number }
-  | { type: 'productionMultiplier'; resourceId: string; value: number }
-  | { type: 'timeFlowMultiplier'; value: number }
-
-export interface UpgradeDef {
-  id: string
+export interface ParticleGroupDef {
+  id: ParticleGroupId
   name: string
   description: string
-  currency: string
-  baseCost: string
-  /** 每级价格倍率，要求 >= 1 */
-  costGrowth: number
-  maxLevel: number
-  /** 达到该阶段 id 后才可购买 */
-  unlockStage: number
-  /** 前置升级 id：其等级 >= 1 后才可购买（如时空曲率需先解锁引力） */
-  requiresUpgrade?: string
-  effects: UpgradeEffect[]
+  particleIds: ParticleId[]
 }
 
-export interface StageGoalDef {
-  resourceId: string
-  amount: string
-  description: string
-}
-
-export interface StageDef {
-  id: number
+export interface PhaseInfo {
+  phase: Phase
+  /** 展示用短标签，如 0A */
+  label: string
+  /** 1 起算的阶段序号，用于界面显示 */
+  index: number
   name: string
   subtitle: string
-  goal: StageGoalDef
+  goal: string
+}
+
+export interface Phase0Config {
+  /** 每普朗克时间的基础能量，0A～0C 产量 = energyPerPlanck × v */
+  energyPerPlanck: string
+  /** 初始时间流速 v，单位 tₚ/现实秒 */
+  baseTimeFlow: string
+  gravityCost: string
+  expansionCost: string
+  curvatureBaseCost: string
+  curvatureCostGrowth: number
+  curvatureMaxLevel: number
+  strongForceCost: string
+  strongForceRequiredCurvature: number
+  inflationCost: string
+  inflationMaxLevel: number
+  /** 空间暴胀对时间流速的乘数 */
+  inflationFlowMultiplier: number
+  stringModeCost: string
+  /** 弦模累计上限（17 种标准模型粒子 + 暗物质） */
+  stringModeCap: number
+  /** 每种粒子首次解锁获得的批次大小 */
+  particleUnlockBatch: string
+  /** 粒子自动产生速率 = 能量产量 ÷ divisor × 批次大小 */
+  particleAutoProductionDivisor: string
+  /** 0C 再加热进度速率 = v ÷ divisor */
+  reheatRateDivisor: string
+  /** 暗物质每个提供的能量产量加成（小数比例） */
+  darkMatterBonusPerUnit: number
+  /** 暗物质加成的数量上限 */
+  darkMatterBonusCapUnits: number
+  /** 引力理论使离线产量按该倍率结算 */
+  offlineGravityMultiplier: number
 }
 
 export interface GameConfig {
@@ -63,13 +100,14 @@ export interface GameConfig {
     /** true 表示当前数值为临时联调数据，不是正式策划 */
     temporaryBalance: boolean
   }
-  resources: ResourceDef[]
-  upgrades: UpgradeDef[]
-  /** 阶段 id 必须从 0 开始连续递增 */
-  stages: StageDef[]
-  startingResources: Record<string, string>
-  /** 每秒基础产出（不含升级） */
-  baseProduction: Record<string, string>
-  /** 单次手动激发的基础产出（不含升级） */
-  baseClick: Record<string, string>
+  phase0: Phase0Config
+  particles: ParticleDef[]
+  particleGroups: ParticleGroupDef[]
+  phases: PhaseInfo[]
+  startingEnergy: string
+}
+
+export interface GameSettings {
+  autoSave: boolean
+  decimals: Decimals
 }

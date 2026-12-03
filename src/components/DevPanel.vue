@@ -16,11 +16,14 @@ const store = useGameStore()
       <button type="button" class="dev-button" @click="store.devInject('energy', '1000')">
         +1,000 Eₚ
       </button>
-      <button type="button" class="dev-button" @click="store.devInject('energy', '1e6')">
-        +1e6 Eₚ
+      <button type="button" class="dev-button" @click="store.devInject('energy', '1e9')">
+        +1e9 Eₚ
       </button>
-      <button type="button" class="dev-button" @click="store.devInject('stringModes', '100')">
-        +100 弦模
+      <button type="button" class="dev-button" @click="store.devInject('energy', '1e12')">
+        +1e12 Eₚ
+      </button>
+      <button type="button" class="dev-button" @click="store.devInject('stringModes', '18')">
+        +18 弦模
       </button>
     </div>
 
@@ -34,13 +37,13 @@ const store = useGameStore()
 
     <div class="dev-row">
       <button
-        v-for="stage in GAME_CONFIG.stages"
-        :key="stage.id"
+        v-for="phase in GAME_CONFIG.phases"
+        :key="phase.phase"
         type="button"
         class="dev-button"
-        @click="store.devSetStage(stage.id)"
+        @click="store.devSetPhase(phase.phase)"
       >
-        跳到「{{ stage.name }}」
+        跳到「{{ phase.label }} {{ phase.name }}」
       </button>
       <button type="button" class="dev-button" @click="store.devDumpState()">输出状态到控制台</button>
     </div>

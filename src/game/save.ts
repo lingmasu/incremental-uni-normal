@@ -1,10 +1,12 @@
-import type { GameConfig } from '../config'
-import { D, isDecimalText } from '../utils/bigNumber'
+import type { GameConfig, Phase } from '../config'
+import { isDecimals, isParticleId, isPhase } from '../config'
+import { D, isDecimalText, type Decimal } from '../utils/bigNumber'
 import { createInitialState } from './initialState'
+import { allParticlesProduced, getUnlockedParticleCount } from './phase0'
 import type { GameState, GameStats } from './types'
 
 /** 存档结构版本号：结构变化时递增，并在 SAVE_MIGRATIONS 中补充迁移函数。 */
-export const SAVE_SCHEMA_VERSION = 2
+export const SAVE_SCHEMA_VERSION = 3
 
 export const DEFAULT_SAVE_KEY = 'physics-game.save'
 
@@ -37,13 +39,20 @@ export function createMemoryStorage(initial: Record<string, string> = {}): Memor
 export interface SavedGame {
   version: number
   savedAt: number
-  stageId: number
-  resources: Record<string, string>
-  upgradeLevels: Record<string, number>
+  phase: Phase
+  energy: string
+  stringModes: number
+  gravityUnlocked: boolean
+  compressionLevel: number
+  inflationLevel: number
+  reheatProgress: string
+  particles: Record<string, string>
+  unlockedParticles: Record<string, boolean>
   stats: GameStats
-  universeTimePlanck?: string
-  cosmicScale?: string
-  expansionTriggered?: boolean
+  settings: {
+    autoSave: boolean
+    decimals: number
+  }
 }
 
 export type SaveErrorCode = 'malformed' | 'invalid' | 'version-incompatible' | 'storage'
@@ -58,7 +67,8 @@ export type MigrationResult =
 
 /**
  * 版本迁移函数：输入旧版本原始对象，返回版本号 +1 的对象。
- * 首版没有历史版本，迁移表为空；后续调整存档结构时在此登记。
+ * v1 → v2：补齐第0阶段宇宙字段，并把旧的 particles 资源映射为 stringModes。
+ * v2 → v3：从通用升级/资源结构迁移到显式子阶段、18 种粒子与理论配置。
  */
 export type SaveMigration = (raw: Record<string, unknown>) => Record<string, unknown>
 
@@ -68,11 +78,59 @@ export const SAVE_MIGRATIONS: Record<number, SaveMigration> = {
     if (!('universeTimePlanck' in data)) data.universeTimePlanck = '0'
     if (!('cosmicScale' in data)) data.cosmicScale = '1'
     if (!('expansionTriggered' in data)) data.expansionTriggered = (data.stageId as number) >= 1
-    // 旧存档的 particles 资源映射为 stringModes
     const resources = data.resources as Record<string, string> | undefined
     if (resources && 'particles' in resources && !('stringModes' in resources)) {
       resources.stringModes = resources.particles
       delete resources.particles
+    }
+    return data
+  },
+  2: (raw) => {
+    const oldResources = (raw.resources as Record<string, string> | undefined) ?? {}
+    const oldLevels = (raw.upgradeLevels as Record<string, number> | undefined) ?? {}
+    const oldStage = typeof raw.stageId === 'number' ? raw.stageId : 0
+    const oldStats = (raw.stats as Record<string, unknown> | undefined) ?? {}
+
+    let phase: Phase = '0A'
+    if (oldStage >= 2) phase = '0C'
+    else if (oldStage === 1) phase = '0B'
+
+    const gravityUnlocked = (oldLevels.gravity ?? 0) >= 1
+    let compressionLevel = Math.min(8, Math.max(0, oldLevels.spacetimeCurvature ?? 0))
+    if (phase === '0C') compressionLevel = 8
+
+    const energy = typeof oldResources.energy === 'string' ? oldResources.energy : '0'
+    const stringModesValue = Number(oldResources.stringModes ?? 0)
+    const stringModes = Number.isFinite(stringModesValue)
+      ? Math.max(0, Math.floor(stringModesValue))
+      : 0
+
+    const playTimeSeconds =
+      typeof oldStats.playTimeSeconds === 'number' && oldStats.playTimeSeconds >= 0
+        ? oldStats.playTimeSeconds
+        : 0
+
+    const data: Record<string, unknown> = {
+      version: 3,
+      savedAt: raw.savedAt,
+      phase,
+      energy,
+      stringModes,
+      gravityUnlocked,
+      compressionLevel,
+      inflationLevel: 0,
+      reheatProgress: '0',
+      particles: {},
+      unlockedParticles: {},
+      stats: {
+        playTimeSeconds,
+        firstCompletedGroup: null,
+        phase0CompletedAtSeconds: null,
+      },
+      settings: {
+        autoSave: true,
+        decimals: 2,
+      },
     }
     return data
   },
@@ -86,21 +144,40 @@ function invalid(message: string): DeserializeResult {
   return { ok: false, code: 'invalid', message }
 }
 
-export function serializeGameState(state: GameState, savedAt: number): SavedGame {
-  const resources: Record<string, string> = {}
-  for (const [id, value] of Object.entries(state.resources)) {
-    resources[id] = value.toString()
+function readDecimal(
+  value: unknown,
+  label: string,
+): { ok: true; value: Decimal } | { ok: false; message: string } {
+  if (typeof value !== 'string' || !isDecimalText(value)) {
+    return { ok: false, message: `${label}格式无效` }
   }
+  const parsed = D(value)
+  if (parsed.isNan() || !parsed.isFinite() || parsed.lt(0)) {
+    return { ok: false, message: `${label}非法` }
+  }
+  return { ok: true, value: parsed }
+}
+
+export function serializeGameState(state: GameState, savedAt: number): SavedGame {
+  const particles: Record<string, string> = {}
+  for (const [id, value] of Object.entries(state.particles)) {
+    particles[id] = value.toString()
+  }
+
   return {
     version: SAVE_SCHEMA_VERSION,
     savedAt,
-    stageId: state.stageId,
-    resources,
-    upgradeLevels: { ...state.upgradeLevels },
+    phase: state.phase,
+    energy: state.energy.toString(),
+    stringModes: state.stringModes,
+    gravityUnlocked: state.gravityUnlocked,
+    compressionLevel: state.compressionLevel,
+    inflationLevel: state.inflationLevel,
+    reheatProgress: state.reheatProgress.toString(),
+    particles,
+    unlockedParticles: { ...state.unlockedParticles },
     stats: { ...state.stats },
-    universeTimePlanck: state.universeTimePlanck.toString(),
-    cosmicScale: state.cosmicScale.toString(),
-    expansionTriggered: state.expansionTriggered,
+    settings: { ...state.settings },
   }
 }
 
@@ -158,6 +235,35 @@ export function migrateSaveData(raw: unknown, targetVersion = SAVE_SCHEMA_VERSIO
   return { ok: true, data, version }
 }
 
+function readStats(raw: unknown, fallback: GameStats): GameStats | string {
+  if (raw === undefined) return fallback
+  if (!isRecord(raw)) return '统计数据格式错误'
+  const playTime = raw.playTimeSeconds
+  if (
+    typeof playTime !== 'number' ||
+    !Number.isFinite(playTime) ||
+    playTime < 0
+  ) {
+    return '游玩时间非法'
+  }
+  const firstGroup = raw.firstCompletedGroup
+  if (firstGroup !== null && typeof firstGroup !== 'string') {
+    return '首个完成组格式非法'
+  }
+  const completedAt = raw.phase0CompletedAtSeconds
+  if (
+    completedAt !== null &&
+    (typeof completedAt !== 'number' || !Number.isFinite(completedAt) || completedAt < 0)
+  ) {
+    return '完成时间非法'
+  }
+  return {
+    playTimeSeconds: playTime,
+    firstCompletedGroup: firstGroup,
+    phase0CompletedAtSeconds: completedAt,
+  }
+}
+
 /** 校验并迁移原始存档对象；任何校验失败都不会改动传入数据。 */
 export function deserializeSave(raw: unknown, config: GameConfig): DeserializeResult {
   const migration = migrateSaveData(raw)
@@ -169,90 +275,144 @@ export function deserializeSave(raw: unknown, config: GameConfig): DeserializeRe
     return invalid('保存时间戳无效')
   }
 
-  const stageId = data.stageId
+  if (!isPhase(data.phase)) return invalid('阶段标识无效')
+  const phase = data.phase
+
+  const energy = readDecimal(data.energy, '能量')
+  if (!energy.ok) return invalid(energy.message)
+
   if (
-    typeof stageId !== 'number' ||
-    !Number.isInteger(stageId) ||
-    !config.stages.some((stage) => stage.id === stageId)
+    typeof data.stringModes !== 'number' ||
+    !Number.isInteger(data.stringModes) ||
+    data.stringModes < 0
   ) {
-    return invalid('阶段 ID 无效')
+    return invalid('弦模数量非法')
   }
 
-  const rawResources = data.resources
-  if (!isRecord(rawResources)) return invalid('资源数据缺失或格式错误')
+  if (typeof data.gravityUnlocked !== 'boolean') return invalid('引力解锁状态非法')
+
+  if (
+    typeof data.compressionLevel !== 'number' ||
+    !Number.isInteger(data.compressionLevel) ||
+    data.compressionLevel < 0 ||
+    data.compressionLevel > config.phase0.curvatureMaxLevel
+  ) {
+    return invalid('时空曲率等级非法')
+  }
+
+  if (
+    typeof data.inflationLevel !== 'number' ||
+    !Number.isInteger(data.inflationLevel) ||
+    data.inflationLevel < 0 ||
+    data.inflationLevel > config.phase0.inflationMaxLevel
+  ) {
+    return invalid('空间暴胀等级非法')
+  }
+
+  const reheat = readDecimal(data.reheatProgress, '再加热进度')
+  if (!reheat.ok || reheat.value.gt(1)) return invalid('再加热进度非法')
+
+  const rawParticles = data.particles
+  if (!isRecord(rawParticles)) return invalid('粒子库存数据缺失或格式错误')
+  const rawUnlocked = data.unlockedParticles
+  if (!isRecord(rawUnlocked)) return invalid('粒子解锁数据缺失或格式错误')
+
   const state = createInitialState(config)
+  state.phase = phase
+  state.energy = energy.value
+  state.stringModes = data.stringModes
+  state.gravityUnlocked = data.gravityUnlocked
+  state.compressionLevel = data.compressionLevel
+  state.inflationLevel = data.inflationLevel
+  state.reheatProgress = reheat.value
 
-  for (const [resourceId, rawAmount] of Object.entries(rawResources)) {
-    if (!(resourceId in state.resources)) return invalid(`未知资源：${resourceId}`)
-    if (typeof rawAmount !== 'string' || !isDecimalText(rawAmount)) {
-      return invalid(`资源 ${resourceId} 的数量格式无效`)
-    }
-    const amount = D(rawAmount)
-    if (amount.isNan() || !amount.isFinite() || amount.lt(0)) {
-      return invalid(`资源 ${resourceId} 的数量非法`)
-    }
-    state.resources[resourceId] = amount
+  for (const key of Object.keys(rawParticles)) {
+    if (!isParticleId(config, key)) return invalid(`未知粒子：${key}`)
   }
-  state.stageId = stageId
+  for (const [key, value] of Object.entries(rawUnlocked)) {
+    if (!isParticleId(config, key)) return invalid(`未知粒子解锁项：${key}`)
+    if (typeof value !== 'boolean') return invalid(`粒子 ${key} 的解锁状态非法`)
+  }
 
-  const rawLevels = data.upgradeLevels
-  if (rawLevels !== undefined) {
-    if (!isRecord(rawLevels)) return invalid('升级等级数据格式错误')
-    const upgradeById = new Map(config.upgrades.map((upgrade) => [upgrade.id, upgrade]))
-    for (const [upgradeId, rawLevel] of Object.entries(rawLevels)) {
-      const upgrade = upgradeById.get(upgradeId)
-      if (!upgrade) return invalid(`未知升级：${upgradeId}`)
-      if (
-        typeof rawLevel !== 'number' ||
-        !Number.isInteger(rawLevel) ||
-        rawLevel < 0 ||
-        rawLevel > upgrade.maxLevel
-      ) {
-        return invalid(`升级 ${upgradeId} 的等级非法`)
+  const batch = D(config.phase0.particleUnlockBatch)
+  for (const particle of config.particles) {
+    const rawAmount = rawParticles[particle.id]
+    let amount = D(0)
+    if (rawAmount !== undefined) {
+      if (typeof rawAmount !== 'string' || !isDecimalText(rawAmount)) {
+        return invalid(`粒子 ${particle.id} 的数量格式无效`)
       }
-      state.upgradeLevels[upgradeId] = rawLevel
+      amount = D(rawAmount)
+      if (amount.isNan() || !amount.isFinite() || amount.lt(0)) {
+        return invalid(`粒子 ${particle.id} 的数量非法`)
+      }
+    }
+    const unlocked = rawUnlocked[particle.id] === true
+    if (unlocked && amount.lt(batch)) amount = batch
+    state.particles[particle.id] = amount
+    state.unlockedParticles[particle.id] = unlocked
+  }
+
+  const stats = readStats(data.stats, createInitialState(config).stats)
+  if (typeof stats === 'string') return invalid(stats)
+  state.stats = stats
+
+  const rawSettings = data.settings
+  if (rawSettings !== undefined) {
+    if (!isRecord(rawSettings)) return invalid('设置数据格式错误')
+    if (rawSettings.autoSave !== undefined && typeof rawSettings.autoSave !== 'boolean') {
+      // 设置项损坏时回落到默认值，不因此判定整份存档损坏
+      state.settings.autoSave = true
+    } else {
+      state.settings.autoSave =
+        typeof rawSettings.autoSave === 'boolean' ? rawSettings.autoSave : true
+    }
+    // 小数位数非法时按设计回落到默认 2 位，而不是让整份存档失效
+    state.settings.decimals = isDecimals(rawSettings.decimals) ? rawSettings.decimals : 2
+  }
+
+  // —— 载入修正：等级、进度与阶段一致性 ——
+  if (
+    (state.phase === '0C' || state.phase === '0D' || state.phase === 'complete') &&
+    state.compressionLevel < config.phase0.curvatureMaxLevel
+  ) {
+    state.compressionLevel = config.phase0.curvatureMaxLevel
+  }
+
+  if (state.phase === '0C' && state.reheatProgress.gte(1)) {
+    state.phase = '0D'
+    state.energy = D(0)
+  }
+  if (state.phase === '0D' || state.phase === 'complete') {
+    state.reheatProgress = D(1)
+  }
+
+  // 弦模累计上限：当前持有 + 已解锁粒子数 ≤ 18
+  const unlockedCount = getUnlockedParticleCount(state, config)
+  const maxHeld = Math.max(0, config.phase0.stringModeCap - unlockedCount)
+  if (state.stringModes > maxHeld) state.stringModes = maxHeld
+
+  if (state.phase === 'complete') {
+    if (!allParticlesProduced(state, config)) {
+      // 声明完成但库存不足：降级到 0D，避免界面显示虚假完成
+      state.phase = '0D'
+    } else {
+      state.energy = D(0)
+      if (state.stats.phase0CompletedAtSeconds === null) {
+        state.stats.phase0CompletedAtSeconds = state.stats.playTimeSeconds
+      }
     }
   }
 
-  const rawStats = data.stats
-  if (rawStats !== undefined) {
-    if (!isRecord(rawStats)) return invalid('统计数据格式错误')
-    const { playTimeSeconds, manualExcitations } = rawStats
-    if (playTimeSeconds !== undefined) {
-      if (
-        typeof playTimeSeconds !== 'number' ||
-        !Number.isFinite(playTimeSeconds) ||
-        playTimeSeconds < 0
-      ) {
-        return invalid('游玩时间非法')
-      }
-      state.stats.playTimeSeconds = playTimeSeconds
+  if (state.phase === '0D' && allParticlesProduced(state, config)) {
+    state.phase = 'complete'
+    state.energy = D(0)
+    if (state.stats.phase0CompletedAtSeconds === null) {
+      state.stats.phase0CompletedAtSeconds = state.stats.playTimeSeconds
     }
-    if (manualExcitations !== undefined) {
-      if (
-        typeof manualExcitations !== 'number' ||
-        !Number.isInteger(manualExcitations) ||
-        manualExcitations < 0
-      ) {
-        return invalid('手动激发次数非法')
-      }
-      state.stats.manualExcitations = manualExcitations
+    if (!state.stats.firstCompletedGroup) {
+      state.stats.firstCompletedGroup = config.particleGroups[0]?.id ?? null
     }
-  }
-
-  // 第0阶段新增字段（v2），缺失时使用默认值
-  if (typeof data.universeTimePlanck === 'string' && isDecimalText(data.universeTimePlanck)) {
-    const val = D(data.universeTimePlanck)
-    if (val.isFinite() && val.gte(0)) state.universeTimePlanck = val
-  }
-  if (typeof data.cosmicScale === 'string' && isDecimalText(data.cosmicScale)) {
-    const val = D(data.cosmicScale)
-    if (val.isFinite() && val.gte(0)) state.cosmicScale = val
-  }
-  if (typeof data.expansionTriggered === 'boolean') {
-    state.expansionTriggered = data.expansionTriggered
-  } else {
-    state.expansionTriggered = stageId >= 1
   }
 
   return { ok: true, savedAt, state }

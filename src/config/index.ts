@@ -1,52 +1,81 @@
-import { RESOURCES } from './resources'
-import { STAGES } from './stages'
-import type { GameConfig, ResourceDef, StageDef, UpgradeDef } from './types'
-import { UPGRADES } from './upgrades'
+import { PARTICLE_GROUPS, PARTICLES } from './particles'
+import { PHASE0_CONFIG, PHASES } from './phase0'
+import type {
+  Decimals,
+  GameConfig,
+  ParticleDef,
+  ParticleGroupDef,
+  ParticleGroupId,
+  ParticleId,
+  Phase,
+  PhaseInfo,
+} from './types'
 
-export type { GameConfig, ResourceDef, StageDef, UpgradeDef, UpgradeEffect, StageGoalDef } from './types'
+export type {
+  Decimals,
+  GameConfig,
+  GameSettings,
+  ParticleDef,
+  ParticleGroupDef,
+  ParticleGroupId,
+  ParticleId,
+  Phase,
+  Phase0Config,
+  PhaseInfo,
+} from './types'
 
-/** 普朗克时间 tₚ ≈ 5.391×10⁻⁴⁴ 秒 */
-export const PLANCK_TIME_SECONDS = '5.391e-44'
-/** 0B 退出阈值：宇宙时间 10⁻³⁶ 秒，换算为普朗克时间 */
-export const STAGE_0B_EXIT_PLANCK = '1.855e7'
-/** 开局时间流速：0.1 tₚ/现实秒 */
-export const BASE_TIME_FLOW = '0.1'
-/** 弦模衰减速率：每秒衰减 10%（待确认） */
-export const STRING_MODE_DECAY_RATE = 0.1
+export { PARTICLE_GROUPS, PARTICLES } from './particles'
+export { PHASE0_CONFIG, PHASES, UNIVERSE_TIME_SECONDS } from './phase0'
 
 export const GAME_CONFIG: GameConfig = {
-  schemaVersion: 2,
+  schemaVersion: 3,
   meta: {
     title: 'Incremental UNI',
     subtitle: '从奇点到再加热',
-    version: '0.2.0-phase0',
+    version: '0.3.0-phase0',
     temporaryBalance: true,
   },
-  resources: RESOURCES,
-  upgrades: UPGRADES,
-  stages: STAGES,
-  startingResources: {
-    energy: '0',
-    stringModes: '0',
-  },
-  baseProduction: {
-    energy: '1',
-    stringModes: '0',
-  },
-  baseClick: {
-    energy: '0',
-    stringModes: '0',
-  },
+  phase0: PHASE0_CONFIG,
+  particles: PARTICLES,
+  particleGroups: PARTICLE_GROUPS,
+  phases: PHASES,
+  startingEnergy: '0',
 }
 
-export function getResourceDef(config: GameConfig, id: string): ResourceDef | undefined {
-  return config.resources.find((resource) => resource.id === id)
+export const PHASE_ORDER: Phase[] = ['0A', '0B', '0C', '0D', 'complete']
+
+export function getParticleDef(
+  config: GameConfig,
+  id: string,
+): ParticleDef | undefined {
+  return config.particles.find((particle) => particle.id === id)
 }
 
-export function getUpgradeDef(config: GameConfig, id: string): UpgradeDef | undefined {
-  return config.upgrades.find((upgrade) => upgrade.id === id)
+export function getParticleGroupDef(
+  config: GameConfig,
+  id: ParticleGroupId,
+): ParticleGroupDef | undefined {
+  return config.particleGroups.find((group) => group.id === id)
 }
 
-export function getStageDef(config: GameConfig, id: number): StageDef | undefined {
-  return config.stages.find((stage) => stage.id === id)
+export function getPhaseInfo(config: GameConfig, phase: Phase): PhaseInfo | undefined {
+  return config.phases.find((item) => item.phase === phase)
+}
+
+export function isParticleId(config: GameConfig, value: string): value is ParticleId {
+  return config.particles.some((particle) => particle.id === value)
+}
+
+export function isPhase(value: unknown): value is Phase {
+  return (
+    value === '0A' ||
+    value === '0B' ||
+    value === '0C' ||
+    value === '0D' ||
+    value === 'complete'
+  )
+}
+
+export function isDecimals(value: unknown): value is Decimals {
+  return value === 2 || value === 3 || value === 4
 }

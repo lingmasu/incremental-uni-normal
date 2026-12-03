@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { Decimals } from '../config'
 import type { OfflineSummary } from '../game/offline'
 import { formatNumber } from '../utils/bigNumber'
 
 const props = defineProps<{
   summary: OfflineSummary
+  decimals: Decimals
+  goalText: string
 }>()
 
 const emit = defineEmits<{
@@ -12,7 +15,10 @@ const emit = defineEmits<{
 }>()
 
 const durationText = computed(() => formatDuration(props.summary.durationSeconds))
-const energyText = computed(() => formatNumber(props.summary.energyGained))
+const energyText = computed(() => formatNumber(props.summary.energyGained, props.decimals))
+const particleText = computed(() =>
+  formatNumber(props.summary.totalParticlesGained, props.decimals),
+)
 const rollback = computed(() => !props.summary.applied)
 
 function formatDuration(totalSeconds: number): string {
@@ -48,14 +54,19 @@ function formatDuration(totalSeconds: number): string {
     </template>
     <template v-else>
       <p class="offline-lead">
-        你离开了 {{ durationText }}，获得 <strong>+{{ energyText }} Eₚ</strong>。
+        你离开了 {{ durationText }}，获得 <strong>+{{ energyText }} Eₚ</strong>
+        <template v-if="summary.totalParticlesGained.gt(0)">
+          ，以及 <strong>+{{ particleText }}</strong> 个基本粒子
+        </template>
+        。
       </p>
       <div class="offline-tags">
         <span v-if="summary.gravityBonusApplied" class="offline-tag">引力加成 ×1.25</span>
+        <span v-if="summary.completedPhase0" class="offline-tag">再加热已自动完成</span>
         <span class="offline-tag offline-tag-muted">弦模与阶段进度离线冻结</span>
       </div>
       <p class="offline-note muted">
-        离线期间不自动购买升级、不触发宇宙膨胀，也不推进宇宙时间。
+        离线期间不自动购买、不自动凝聚弦模，也不推进再加热进度。当前目标：{{ goalText }}
       </p>
     </template>
   </section>

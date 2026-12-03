@@ -1,13 +1,18 @@
-import type { GameConfig } from '../config'
-import { add, D, dZero, mul, type Decimal } from '../utils/bigNumber'
-import { computeProductionRates } from './production'
+import type { GameConfig, ParticleId } from '../config'
+import {
+  add,
+  D,
+  dZero,
+  mul,
+  type Decimal,
+} from '../utils/bigNumber'
+import { createParticleRecord } from './initialState'
+import {
+  allParticlesProduced,
+  getEnergyProduction,
+  getParticleAutoProductionRate,
+} from './phase0'
 import type { GameState } from './types'
-
-export const GRAVITY_UPGRADE_ID = 'gravity'
-export const OFFLINE_GRAVITY_MULTIPLIER = 1.25
-
-/** 弦模只能在线手动凝聚，离线不增长 */
-const STRING_MODE_RESOURCE_ID = 'stringModes'
 
 export type OfflineSkipReason = 'invalid-time' | 'clock-rollback' | 'zero-duration'
 
@@ -16,22 +21,33 @@ export interface OfflineSummary {
   reason: OfflineSkipReason | null
   durationSeconds: number
   energyGained: Decimal
+  particleGained: Record<ParticleId, Decimal>
+  totalParticlesGained: Decimal
   gravityBonusApplied: boolean
+  completedPhase0: boolean
 }
 
-function skip(reason: OfflineSkipReason): OfflineSummary {
+function emptyParticleGains(config: GameConfig): Record<ParticleId, Decimal> {
+  return createParticleRecord<Decimal>(config, () => dZero())
+}
+
+function skip(config: GameConfig, reason: OfflineSkipReason): OfflineSummary {
   return {
     applied: false,
     reason,
     durationSeconds: 0,
     energyGained: dZero(),
+    particleGained: emptyParticleGains(config),
+    totalParticlesGained: dZero(),
     gravityBonusApplied: false,
+    completedPhase0: false,
   }
 }
 
 /**
  * 按最后保存时间批量结算离线收益。
- * 只结算资源产量；不推进宇宙时间、阶段、游玩时长，也不自动购买或触发膨胀。
+ * 只结算能量与已解锁粒子的自动产生；不推进宇宙时间、再加热进度、阶段或游玩时长，
+ * 也不自动购买、凝聚弦模或解锁粒子。
  * 引力解锁后离线产量按 125% 结算（设计文档：引力被动 +25%）。
  */
 export function settleOffline(
@@ -40,26 +56,51 @@ export function settleOffline(
   savedAt: number,
   now: number = Date.now(),
 ): OfflineSummary {
-  if (!Number.isFinite(savedAt) || !Number.isFinite(now)) return skip('invalid-time')
+  if (!Number.isFinite(savedAt) || !Number.isFinite(now)) {
+    return skip(config, 'invalid-time')
+  }
 
   const elapsedMs = now - savedAt
-  if (elapsedMs < 0) return skip('clock-rollback')
+  if (elapsedMs < 0) return skip(config, 'clock-rollback')
 
   const durationSeconds = elapsedMs / 1000
-  if (!(durationSeconds > 0)) return skip('zero-duration')
+  if (!(durationSeconds > 0)) return skip(config, 'zero-duration')
 
-  const gravityBonusApplied = (state.upgradeLevels[GRAVITY_UPGRADE_ID] ?? 0) > 0
-  const multiplier = D(gravityBonusApplied ? OFFLINE_GRAVITY_MULTIPLIER : 1)
-  const rates = computeProductionRates(state, config)
+  const gravityBonusApplied = state.gravityUnlocked
+  const multiplier = D(gravityBonusApplied ? config.phase0.offlineGravityMultiplier : 1)
 
-  let energyGained = dZero()
-  for (const resource of config.resources) {
-    if (resource.id === STRING_MODE_RESOURCE_ID) continue
-    const rate = rates[resource.id]
-    if (!rate || rate.lte(0)) continue
-    const gain = mul(mul(rate, multiplier), durationSeconds)
-    state.resources[resource.id] = add(state.resources[resource.id] ?? dZero(), gain)
-    if (resource.id === 'energy') energyGained = gain
+  const energyGained = mul(mul(getEnergyProduction(state, config), multiplier), durationSeconds)
+  state.energy = add(state.energy, energyGained)
+
+  const particleGained = emptyParticleGains(config)
+  let totalParticlesGained = dZero()
+  if (state.phase === '0D') {
+    const rate = mul(getParticleAutoProductionRate(state, config), multiplier)
+    if (rate.gt(0)) {
+      for (const particle of config.particles) {
+        if (!state.unlockedParticles[particle.id]) continue
+        const gain = mul(rate, durationSeconds)
+        particleGained[particle.id] = gain
+        state.particles[particle.id] = add(
+          state.particles[particle.id] ?? dZero(),
+          gain,
+        )
+        totalParticlesGained = add(totalParticlesGained, gain)
+      }
+    }
+  }
+
+  let completedPhase0 = false
+  if (state.phase === '0D' && allParticlesProduced(state, config)) {
+    state.phase = 'complete'
+    state.energy = dZero()
+    completedPhase0 = true
+    if (state.stats.phase0CompletedAtSeconds === null) {
+      state.stats.phase0CompletedAtSeconds = state.stats.playTimeSeconds
+    }
+    if (!state.stats.firstCompletedGroup) {
+      state.stats.firstCompletedGroup = config.particleGroups[0]?.id ?? null
+    }
   }
 
   return {
@@ -67,12 +108,18 @@ export function settleOffline(
     reason: null,
     durationSeconds,
     energyGained,
+    particleGained,
+    totalParticlesGained,
     gravityBonusApplied,
+    completedPhase0,
   }
 }
 
-/** 不足 1 秒或没有任何能量收益时不打扰玩家；时间回拨始终提示。 */
+/** 不足 1 秒或没有任何收益时不打扰玩家；时间回拨始终提示。 */
 export function shouldShowOfflineSummary(summary: OfflineSummary): boolean {
   if (!summary.applied) return summary.reason === 'clock-rollback'
-  return summary.durationSeconds >= 1 && summary.energyGained.gt(0)
+  return (
+    summary.durationSeconds >= 1 &&
+    (summary.energyGained.gt(0) || summary.totalParticlesGained.gt(0))
+  )
 }

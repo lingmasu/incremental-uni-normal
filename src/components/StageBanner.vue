@@ -1,10 +1,20 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import type { Decimals } from '../config'
 import type { StageSnapshot } from '../game/snapshot'
 
-const props = defineProps<{ stage: StageSnapshot }>()
+const props = defineProps<{ stage: StageSnapshot; decimals: Decimals }>()
 
-const progressPercent = computed(() => `${(props.stage.progress * 100).toFixed(1)}%`)
+const progressPercent = computed(
+  () => `${(props.stage.progress * 100).toFixed(props.decimals)}%`,
+)
+
+const reachedLabel = computed(() => {
+  if (props.stage.isFinal) return '第0阶段完成'
+  if (props.stage.phase === '0A') return '可触发膨胀'
+  if (props.stage.phase === '0B') return '可购买强核力'
+  return '可推进'
+})
 </script>
 
 <template>
@@ -29,9 +39,7 @@ const progressPercent = computed(() => `${(props.stage.progress * 100).toFixed(1
 
     <div class="stage-progress-row">
       <span class="stage-numbers">{{ stage.currentAmount }} / {{ stage.goalAmount }}</span>
-      <span v-if="stage.reached" class="tag tag-ok">
-        {{ stage.isFinal ? '原型终点已达到' : '阶段完成' }}
-      </span>
+      <span v-if="stage.reached" class="tag tag-ok">{{ reachedLabel }}</span>
       <span v-else-if="stage.nextStageName" class="stage-next">下一阶段：{{ stage.nextStageName }}</span>
     </div>
   </section>

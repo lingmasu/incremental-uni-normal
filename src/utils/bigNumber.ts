@@ -148,8 +148,15 @@ export function formatNumber(value: DecimalSource, decimals = 2): string {
         return `e${formatNumber(d.log10(), decimals)}`
       }
       const exponent = Math.floor(log10)
-      const mantissa = d.div(pow(10, exponent)).toNumber()
-      return `${trimTrailingZeros(mantissa.toFixed(decimals))}e${exponent}`
+      let mantissaText = trimTrailingZeros(
+        d.div(pow(10, exponent)).toNumber().toFixed(decimals),
+      )
+      let normalizedExponent = exponent
+      if (Number(mantissaText) >= 10) {
+        normalizedExponent += 1
+        mantissaText = '1'
+      }
+      return `${mantissaText}e${groupThousands(String(normalizedExponent))}`
     }
     if (rounded < 1000) return trimTrailingZeros(fixed)
     return groupThousands(String(rounded))

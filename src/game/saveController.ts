@@ -1,4 +1,5 @@
-import type { GameConfig } from '../config'
+import type { Decimals, GameConfig } from '../config'
+import { isDecimals } from '../config'
 import type { GameEngine } from './engine'
 import {
   DEFAULT_SAVE_KEY,
@@ -41,8 +42,9 @@ export type ImportOutcome =
   | { ok: true; savedAt: number; persisted: boolean }
   | { ok: false; code: SaveErrorCode; message: string }
 
-interface SaveSettings {
+interface SettingsFile {
   autoSave: boolean
+  decimals: Decimals
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -58,8 +60,11 @@ export class SaveController {
   private readonly autoSaveIntervalMs: number
   private readonly now: () => number
 
-  /** 自动保存开关（持久化在设置键中，与游戏存档分离） */
+  /** 自动保存开关（同时保存在设置键与游戏存档中） */
   autoSaveEnabled: boolean
+
+  /** 全局小数位数 2/3/4 */
+  decimals: Decimals
 
   /** 最近一次成功写入本地存档的时间戳；null 表示当前进度尚未写入 */
   lastSavedAt: number | null = null
@@ -82,7 +87,9 @@ export class SaveController {
     this.settingsKey = options.settingsKey ?? SETTINGS_KEY
     this.autoSaveIntervalMs = options.autoSaveIntervalMs ?? AUTO_SAVE_INTERVAL_MS
     this.now = options.now ?? Date.now
-    this.autoSaveEnabled = this.readAutoSaveSetting()
+    const settings = this.readSettings()
+    this.autoSaveEnabled = settings.autoSave
+    this.decimals = settings.decimals
     this.lastPersistAt = this.now()
   }
 
@@ -111,6 +118,7 @@ export class SaveController {
     }
 
     this.engine.loadState(result.state)
+    this.applyStateSettings()
     this.lastSavedAt = result.savedAt
     this.lastPersistAt = this.now()
     this.clearRestoreFailure()
@@ -130,6 +138,7 @@ export class SaveController {
     }
     this.lastSavedAt = savedAt
     this.lastPersistAt = savedAt
+    this.persistSettings()
     return { ok: true, savedAt }
   }
 
@@ -179,12 +188,26 @@ export class SaveController {
 
   setAutoSave(enabled: boolean): void {
     this.autoSaveEnabled = enabled
-    const settings: SaveSettings = { autoSave: enabled }
-    try {
-      this.storage.setItem(this.settingsKey, JSON.stringify(settings))
-    } catch {
-      // 设置写入失败不影响游戏进行
-    }
+    this.engine.state.settings.autoSave = enabled
+    this.persistSettings()
+  }
+
+  setDecimals(decimals: Decimals): void {
+    if (!isDecimals(decimals)) return
+    this.decimals = decimals
+    this.engine.state.settings.decimals = decimals
+    this.persistSettings()
+  }
+
+  /** 硬重置：清空进度回到 0A，恢复默认设置并立即重写存档。 */
+  hardReset(): SaveOutcome {
+    this.clearRestoreFailure()
+    this.engine.reset()
+    this.applyStateSettings()
+    const outcome = this.saveNow()
+    if (!outcome.ok) return outcome
+    this.lastSavedAt = outcome.savedAt
+    return outcome
   }
 
   /** 导出当前进度为 JSON 文本；只读，不修改本地存档。 */
@@ -206,6 +229,7 @@ export class SaveController {
     if (!result.ok) return { ok: false, code: result.code, message: result.message }
 
     this.engine.loadState(result.state)
+    this.applyStateSettings()
     this.lastPersistAt = this.now()
     this.clearRestoreFailure()
 
@@ -218,6 +242,23 @@ export class SaveController {
     return { ok: true, savedAt: result.savedAt, persisted }
   }
 
+  private applyStateSettings(): void {
+    this.autoSaveEnabled = this.engine.state.settings.autoSave
+    this.decimals = this.engine.state.settings.decimals
+  }
+
+  private persistSettings(): void {
+    const settings: SettingsFile = {
+      autoSave: this.autoSaveEnabled,
+      decimals: this.decimals,
+    }
+    try {
+      this.storage.setItem(this.settingsKey, JSON.stringify(settings))
+    } catch {
+      // 设置写入失败不影响游戏进行
+    }
+  }
+
   private blockSaving(code: SaveErrorCode, message: string): void {
     this.restoreFailure = { code, message }
   }
@@ -226,15 +267,18 @@ export class SaveController {
     this.restoreFailure = null
   }
 
-  private readAutoSaveSetting(): boolean {
+  private readSettings(): SettingsFile {
     try {
       const raw = this.storage.getItem(this.settingsKey)
-      if (raw === null) return true
+      if (raw === null) return { autoSave: true, decimals: 2 }
       const parsed: unknown = JSON.parse(raw)
-      if (isRecord(parsed) && typeof parsed.autoSave === 'boolean') return parsed.autoSave
-      return true
+      if (!isRecord(parsed)) return { autoSave: true, decimals: 2 }
+      return {
+        autoSave: typeof parsed.autoSave === 'boolean' ? parsed.autoSave : true,
+        decimals: isDecimals(parsed.decimals) ? parsed.decimals : 2,
+      }
     } catch {
-      return true
+      return { autoSave: true, decimals: 2 }
     }
   }
 }

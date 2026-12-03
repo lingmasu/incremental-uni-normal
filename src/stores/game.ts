@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, markRaw, ref, shallowRef } from 'vue'
-import { GAME_CONFIG } from '../config'
+import { GAME_CONFIG, type Decimals, type ParticleId, type Phase } from '../config'
 import { GameEngine } from '../game/engine'
 import {
   settleOffline,
@@ -55,6 +55,7 @@ export const useGameStore = defineStore('game', () => {
       : null,
   )
   const autoSaveEnabled = ref(saveController.autoSaveEnabled)
+  const decimals = ref<Decimals>(saveController.decimals)
   const lastSavedAt = ref<number | null>(saveController.lastSavedAt)
   const saveMessage = ref<string | null>(
     storagePersistent.value ? null : '当前浏览器禁止本地存储：进度无法持久化，关闭或刷新页面后会丢失。',
@@ -65,7 +66,7 @@ export const useGameStore = defineStore('game', () => {
   let frameId: number | null = null
   let lastFrameAt = 0
   let lastPublishAt = 0
-  let lastStageId = engine.state.stageId
+  let lastPhase: Phase = engine.state.phase
 
   const snapshot = computed<GameSnapshot>(() => {
     void revision.value
@@ -81,9 +82,8 @@ export const useGameStore = defineStore('game', () => {
     lastFrameAt = now
     engine.tick(dt)
 
-    const stageChanged = engine.state.stageId !== lastStageId
-    if (stageChanged) {
-      lastStageId = engine.state.stageId
+    if (engine.state.phase !== lastPhase) {
+      lastPhase = engine.state.phase
       lastPublishAt = now
       publish()
     } else if (now - lastPublishAt >= PUBLISH_INTERVAL_MS) {
@@ -114,23 +114,29 @@ export const useGameStore = defineStore('game', () => {
     frameId = null
   }
 
-  function excite(): void {
-    engine.exciteString()
-    publish()
-  }
-
-  function triggerExpansion(): void {
-    engine.triggerExpansion()
-    publish()
-  }
-
-  function generateStringMode(): void {
-    engine.generateStringMode()
-    publish()
-  }
-
-  function buy(upgradeId: string): void {
+  function buyUpgrade(upgradeId: string): void {
     engine.buyUpgrade(upgradeId)
+    publish()
+  }
+
+  function startExpansion(): void {
+    engine.startExpansion()
+    publish()
+  }
+
+  function condenseStringMode(): void {
+    engine.condenseStringMode()
+    publish()
+  }
+
+  function unlockParticle(particleId: ParticleId): void {
+    engine.unlockParticle(particleId)
+    publish()
+  }
+
+  function setDecimals(value: Decimals): void {
+    saveController.setDecimals(value)
+    decimals.value = saveController.decimals
     publish()
   }
 
@@ -188,6 +194,10 @@ export const useGameStore = defineStore('game', () => {
       saveMessage.value = `导入失败：${outcome.message}`
       return outcome
     }
+    autoSaveEnabled.value = saveController.autoSaveEnabled
+    decimals.value = saveController.decimals
+    offlineSummary.value = null
+    lastPhase = engine.state.phase
     publish()
     loadError.value = null
     lastSavedAt.value = saveController.lastSavedAt
@@ -195,6 +205,19 @@ export const useGameStore = defineStore('game', () => {
       ? '已导入并写入本地存档'
       : '已导入；自动保存已关闭，尚未写入本地存档'
     return outcome
+  }
+
+  function hardReset(): void {
+    const outcome = saveController.hardReset()
+    autoSaveEnabled.value = saveController.autoSaveEnabled
+    decimals.value = saveController.decimals
+    offlineSummary.value = null
+    lastPhase = engine.state.phase
+    lastSavedAt.value = saveController.lastSavedAt
+    publish()
+    saveMessage.value = outcome.ok
+      ? '已重置全部进度并写入初始存档'
+      : `重置后写入存档失败：${outcome.message}`
   }
 
   function dismissOfflineSummary(): void {
@@ -207,9 +230,10 @@ export const useGameStore = defineStore('game', () => {
     publish()
   }
 
-  function devSetStage(stageId: number): void {
+  function devSetPhase(phase: Phase): void {
     if (!devMode) return
-    engine.setStage(stageId)
+    engine.setPhase(phase)
+    lastPhase = engine.state.phase
     publish()
   }
 
@@ -222,22 +246,25 @@ export const useGameStore = defineStore('game', () => {
   function devFastForward(seconds: number): void {
     if (!devMode) return
     engine.simulate(seconds)
+    lastPhase = engine.state.phase
     publish()
   }
 
   function devDumpState(): void {
     if (!devMode) return
-    // eslint-disable-next-line no-console
     console.log('[dev] game state', {
-      stageId: engine.state.stageId,
-      resources: Object.fromEntries(
-        Object.entries(engine.state.resources).map(([id, value]) => [id, value.toString()]),
+      phase: engine.state.phase,
+      energy: engine.state.energy.toString(),
+      stringModes: engine.state.stringModes,
+      gravityUnlocked: engine.state.gravityUnlocked,
+      compressionLevel: engine.state.compressionLevel,
+      inflationLevel: engine.state.inflationLevel,
+      reheatProgress: engine.state.reheatProgress.toString(),
+      particles: Object.fromEntries(
+        Object.entries(engine.state.particles).map(([id, value]) => [id, value.toString()]),
       ),
-      upgradeLevels: engine.state.upgradeLevels,
+      unlockedParticles: engine.state.unlockedParticles,
       stats: engine.state.stats,
-      universeTimePlanck: engine.state.universeTimePlanck.toString(),
-      cosmicScale: engine.state.cosmicScale.toString(),
-      expansionTriggered: engine.state.expansionTriggered,
       speed: engine.getSpeedMultiplier(),
     })
   }
@@ -249,14 +276,16 @@ export const useGameStore = defineStore('game', () => {
     offlineSummary,
     loadError,
     autoSaveEnabled,
+    decimals,
     lastSavedAt,
     saveMessage,
     start,
     stop,
-    excite,
-    triggerExpansion,
-    generateStringMode,
-    buy,
+    buyUpgrade,
+    startExpansion,
+    condenseStringMode,
+    unlockParticle,
+    setDecimals,
     toggleAutoSave,
     saveNow,
     dismissOfflineSummary,
@@ -265,8 +294,9 @@ export const useGameStore = defineStore('game', () => {
     confirmOverwrite,
     checkImport,
     importSave,
+    hardReset,
     devInject,
-    devSetStage,
+    devSetPhase,
     devSetSpeed,
     devFastForward,
     devDumpState,

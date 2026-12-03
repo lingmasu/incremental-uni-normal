@@ -12,7 +12,8 @@ defineProps<{ resources: ResourceSnapshot[] }>()
         <div class="resource-body">
           <span class="resource-name">{{ resource.name }}</span>
           <strong class="resource-amount">{{ resource.amount }}</strong>
-          <span class="resource-rate">+{{ resource.perSecond }} / 秒</span>
+          <span v-if="resource.perSecond" class="resource-rate">{{ resource.perSecond }}</span>
+          <span v-if="resource.detail" class="resource-detail">{{ resource.detail }}</span>
         </div>
       </article>
     </div>
@@ -22,7 +23,7 @@ defineProps<{ resources: ResourceSnapshot[] }>()
 <style scoped>
 .resource-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 0.75rem;
 }
 
@@ -41,6 +42,7 @@ defineProps<{ resources: ResourceSnapshot[] }>()
   place-items: center;
   width: 2.4rem;
   height: 2.4rem;
+  flex-shrink: 0;
   border-radius: 50%;
   font-weight: 700;
   color: #0a0f1c;
@@ -51,6 +53,7 @@ defineProps<{ resources: ResourceSnapshot[] }>()
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  min-width: 0;
 }
 
 .resource-name {
@@ -68,5 +71,10 @@ defineProps<{ resources: ResourceSnapshot[] }>()
   font-size: 0.75rem;
   color: var(--ok);
   font-variant-numeric: tabular-nums;
+}
+
+.resource-detail {
+  font-size: 0.72rem;
+  color: var(--muted);
 }
 </style>

@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import type { UpgradeSnapshot } from '../game/snapshot'
 
-defineProps<{ upgrades: UpgradeSnapshot[] }>()
+withDefaults(
+  defineProps<{
+    upgrades: UpgradeSnapshot[]
+    title?: string
+    subtitle?: string
+  }>(),
+  { title: '升级', subtitle: '' },
+)
 
 const emit = defineEmits<{ (event: 'buy', upgradeId: string): void }>()
 
 function buttonLabel(upgrade: UpgradeSnapshot): string {
-  if (!upgrade.unlocked) {
-    return upgrade.requiresUpgradeName
-      ? `${upgrade.requiresUpgradeName}后开放`
-      : `${upgrade.unlockStageName}解锁`
-  }
   if (upgrade.maxed) return '已满级'
+  if (!upgrade.unlocked) return '未开放'
   return '购买'
 }
 </script>
@@ -19,9 +22,11 @@ function buttonLabel(upgrade: UpgradeSnapshot): string {
 <template>
   <section class="card shop-card">
     <header class="card-head">
-      <h3>升级</h3>
-      <span class="muted">自动生产与手动效率</span>
+      <h3>{{ title }}</h3>
+      <span v-if="subtitle" class="muted">{{ subtitle }}</span>
     </header>
+
+    <p v-if="upgrades.length === 0" class="empty muted">暂无可购买的升级。</p>
 
     <div class="upgrade-list">
       <article
@@ -36,7 +41,8 @@ function buttonLabel(upgrade: UpgradeSnapshot): string {
             <span class="upgrade-level">Lv.{{ upgrade.level }} / {{ upgrade.maxLevel }}</span>
           </h4>
           <p class="upgrade-desc">{{ upgrade.description }}</p>
-          <p class="upgrade-cost">价格：{{ upgrade.cost }} {{ upgrade.currencyName }}</p>
+          <p class="upgrade-cost">价格：{{ upgrade.cost }} Eₚ</p>
+          <p v-if="upgrade.reason" class="upgrade-reason">{{ upgrade.reason }}</p>
         </div>
         <button
           class="buy-button"
@@ -52,6 +58,11 @@ function buttonLabel(upgrade: UpgradeSnapshot): string {
 </template>
 
 <style scoped>
+.empty {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
 .upgrade-list {
   display: flex;
   flex-direction: column;
@@ -78,7 +89,7 @@ function buttonLabel(upgrade: UpgradeSnapshot): string {
 }
 
 .upgrade-item.locked {
-  opacity: 0.45;
+  opacity: 0.55;
 }
 
 .upgrade-item.maxed {
@@ -115,6 +126,12 @@ function buttonLabel(upgrade: UpgradeSnapshot): string {
   font-size: 0.82rem;
   color: var(--accent);
   font-variant-numeric: tabular-nums;
+}
+
+.upgrade-reason {
+  margin: 0.25rem 0 0;
+  font-size: 0.75rem;
+  color: var(--warn);
 }
 
 .buy-button {

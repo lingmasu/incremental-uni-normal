@@ -1,121 +1,98 @@
 import { describe, expect, it } from 'vitest'
-import { GAME_CONFIG } from '../src/config'
-import type { GameConfig } from '../src/config'
+import {
+  GAME_CONFIG,
+  PHASE_ORDER,
+  getParticleDef,
+  getParticleGroupDef,
+  getPhaseInfo,
+  isDecimals,
+  isParticleId,
+  isPhase,
+  type GameConfig,
+} from '../src/config'
 import { validateConfig } from '../src/config/validate'
-import { GameEngine } from '../src/game/engine'
-import { D } from '../src/utils/bigNumber'
-import { makeTestConfig } from './fixtures'
 
-describe('正式配置完整性', () => {
-  const config = GAME_CONFIG
+function cloneConfig(): GameConfig {
+  return JSON.parse(JSON.stringify(GAME_CONFIG)) as GameConfig
+}
 
-  it('资源 id 唯一且非空', () => {
-    expect(config.resources.length).toBeGreaterThan(0)
-    const ids = config.resources.map((resource) => resource.id)
-    expect(new Set(ids).size).toBe(ids.length)
-    expect(ids.every((id) => id.length > 0)).toBe(true)
+describe('配置完整性', () => {
+  it('正式配置通过校验', () => {
+    expect(validateConfig(GAME_CONFIG)).toEqual([])
   })
 
-  it('阶段 id 从 0 开始连续递增', () => {
-    const ids = config.stages.map((stage) => stage.id)
-    expect(ids).toEqual(ids.map((_, index) => index))
-  })
+  it('包含 18 种粒子与 5 个分组，数量为 1/5/4/4/4', () => {
+    expect(GAME_CONFIG.particles).toHaveLength(18)
+    expect(GAME_CONFIG.particleGroups).toHaveLength(5)
+    const counts = GAME_CONFIG.particleGroups.map((group) => group.particleIds.length)
+    expect(counts).toEqual([1, 5, 4, 4, 4])
 
-  it('升级引用的资源与解锁阶段都存在', () => {
-    const resourceIds = new Set(config.resources.map((resource) => resource.id))
-    const stageIds = new Set(config.stages.map((stage) => stage.id))
-    const upgradeIds = config.upgrades.map((upgrade) => upgrade.id)
-    expect(new Set(upgradeIds).size).toBe(upgradeIds.length)
-
-    for (const upgrade of config.upgrades) {
-      expect(resourceIds.has(upgrade.currency)).toBe(true)
-      expect(stageIds.has(upgrade.unlockStage)).toBe(true)
-      for (const effect of upgrade.effects) {
-        if ('resourceId' in effect) {
-          expect(resourceIds.has(effect.resourceId)).toBe(true)
-        }
+    for (const group of GAME_CONFIG.particleGroups) {
+      for (const particleId of group.particleIds) {
+        expect(getParticleDef(GAME_CONFIG, particleId)?.group).toBe(group.id)
       }
     }
+    expect(getParticleGroupDef(GAME_CONFIG, 'G1')?.name).toContain('暗物质')
   })
 
-  it('升级价格参数合法', () => {
-    for (const upgrade of config.upgrades) {
-      expect(D(upgrade.baseCost).gt(0)).toBe(true)
-      expect(upgrade.costGrowth).toBeGreaterThanOrEqual(1)
-      expect(Number.isInteger(upgrade.maxLevel)).toBe(true)
-      expect(upgrade.maxLevel).toBeGreaterThan(0)
-    }
+  it('粒子价格符合 G1～G5 的占位数值', () => {
+    const costOf = (id: string) => getParticleDef(GAME_CONFIG, id)?.unlockCost
+    expect(costOf('darkMatter')).toBe('1e11')
+    expect(costOf('up')).toBe('2e11')
+    expect(costOf('charm')).toBe('4e11')
+    expect(costOf('top')).toBe('8e11')
+    expect(costOf('gluon')).toBe('1.6e12')
   })
 
-  it('阶段目标资源存在且数量有效', () => {
-    const resourceIds = new Set(config.resources.map((resource) => resource.id))
-    for (const stage of config.stages) {
-      expect(resourceIds.has(stage.goal.resourceId)).toBe(true)
-      expect(D(stage.goal.amount).gte(0)).toBe(true)
-      expect(stage.goal.description.length).toBeGreaterThan(0)
-    }
+  it('阶段顺序为 0A/0B/0C/0D/complete', () => {
+    expect(GAME_CONFIG.phases.map((phase) => phase.phase)).toEqual(PHASE_ORDER)
+    expect(getPhaseInfo(GAME_CONFIG, '0D')?.name).toBe('再加热')
+    expect(getPhaseInfo(GAME_CONFIG, 'complete')?.label).toBe('完成')
   })
 
-  it('起始资源与基础产出覆盖全部资源', () => {
-    for (const resource of config.resources) {
-      expect(config.startingResources[resource.id]).toBeDefined()
-      expect(config.baseProduction[resource.id]).toBeDefined()
-    }
-  })
-
-  it('明确标记为临时数值', () => {
-    expect(config.meta.temporaryBalance).toBe(true)
+  it('粒子与阶段判定函数', () => {
+    expect(isParticleId(GAME_CONFIG, 'photon')).toBe(true)
+    expect(isParticleId(GAME_CONFIG, 'not-a-particle')).toBe(false)
+    expect(isPhase('0C')).toBe(true)
+    expect(isPhase('1A')).toBe(false)
+    expect(isDecimals(2)).toBe(true)
+    expect(isDecimals(3)).toBe(true)
+    expect(isDecimals(4)).toBe(true)
+    expect(isDecimals(5)).toBe(false)
   })
 })
 
-describe('配置校验', () => {
-  function brokenConfig(mutate: (config: GameConfig) => void): GameConfig {
-    const config = makeTestConfig()
-    mutate(config)
-    return config
-  }
-
-  it('正式配置与测试配置均通过校验', () => {
-    expect(validateConfig(GAME_CONFIG)).toEqual([])
-    expect(validateConfig(makeTestConfig())).toEqual([])
+describe('配置校验拦截非法数据', () => {
+  it('拒绝重复粒子 id', () => {
+    const config = cloneConfig()
+    config.particles[1].id = config.particles[0].id
+    expect(validateConfig(config).some((error) => error.includes('重复'))).toBe(true)
   })
 
-  it('引擎拒绝非法配置', () => {
-    const config = brokenConfig((item) => {
-      item.baseProduction.energy = '-1'
-    })
-    expect(() => new GameEngine(config)).toThrow(/配置无效/)
+  it('拒绝未分配分组的粒子', () => {
+    const config = cloneConfig()
+    config.particleGroups[0].particleIds = []
+    expect(validateConfig(config).some((error) => error.includes('不能为空'))).toBe(true)
   })
 
-  it('引擎拒绝被静默解析为零的非法字符串', () => {
-    const config = brokenConfig((item) => {
-      item.baseProduction.energy = 'abc'
-    })
-    expect(() => new GameEngine(config)).toThrow(/配置无效/)
+  it('拒绝负数价格与非法数值', () => {
+    const config = cloneConfig()
+    config.phase0.gravityCost = '-5'
+    config.phase0.curvatureCostGrowth = 0
+    const errors = validateConfig(config)
+    expect(errors.some((error) => error.includes('引力价格'))).toBe(true)
+    expect(errors.some((error) => error.includes('价格倍率'))).toBe(true)
   })
 
-  it.each<[string, (config: GameConfig) => void]>([
-    ['负的起始资源', (item) => { item.startingResources.energy = '-5' }],
-    ['负的基础产出', (item) => { item.baseProduction.stringModes = '-0.5' }],
-    ['负的点击产出', (item) => { item.baseClick.energy = '-1' }],
-    ['非法起始资源文本', (item) => { item.startingResources.energy = 'abc' }],
-    ['非法基础产出文本', (item) => { item.baseProduction.energy = 'abc' }],
-    ['非法点击产出文本', (item) => { item.baseClick.energy = 'abc' }],
-    ['非法阶段目标文本', (item) => { item.stages[0].goal.amount = 'abc' }],
-    ['非法升级价格文本', (item) => { item.upgrades[0].baseCost = 'abc' }],
-    ['升级价格带非法后缀', (item) => { item.upgrades[0].baseCost = '12px' }],
-    ['阶段目标资源不存在', (item) => { item.stages[0].goal.resourceId = 'missing' }],
-    ['阶段目标数量为负', (item) => { item.stages[0].goal.amount = '-100' }],
-    ['阶段 id 不连续', (item) => { item.stages[1].id = 3 }],
-    ['资源 id 重复', (item) => { item.resources[1].id = 'energy' }],
-    ['升级货币不存在', (item) => { item.upgrades[0].currency = 'missing' }],
-    ['价格倍率小于 1', (item) => { item.upgrades[0].costGrowth = 0.5 }],
-    ['最大等级非正', (item) => { item.upgrades[0].maxLevel = 0 }],
-    ['解锁阶段不存在', (item) => { item.upgrades[0].unlockStage = 9 }],
-    ['前置升级不存在', (item) => { item.upgrades[1].requiresUpgrade = 'missing' }],
-    ['效果值为负', (item) => { item.upgrades[1].effects[0].value = -1 }],
-    ['效果引用资源不存在', (item) => { item.upgrades[3].effects[0].resourceId = 'missing' }],
-  ])('拒绝非法配置：%s', (_label, mutate) => {
-    expect(validateConfig(brokenConfig(mutate)).length).toBeGreaterThan(0)
+  it('拒绝强核力前置超过曲率上限', () => {
+    const config = cloneConfig()
+    config.phase0.strongForceRequiredCurvature = 9
+    expect(validateConfig(config).some((error) => error.includes('强核力'))).toBe(true)
+  })
+
+  it('拒绝缺失阶段定义', () => {
+    const config = cloneConfig()
+    config.phases = config.phases.filter((phase) => phase.phase !== '0C')
+    expect(validateConfig(config).some((error) => error.includes('缺少阶段定义'))).toBe(true)
   })
 })
