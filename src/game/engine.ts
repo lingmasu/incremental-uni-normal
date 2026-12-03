@@ -1,4 +1,4 @@
-import type { GameConfig, ParticleId, Phase } from '../config'
+import { UNIVERSE_TIME_SECONDS, type GameConfig, type ParticleId, type Phase } from '../config'
 import { validateConfig } from '../config/validate'
 import {
   D,
@@ -84,7 +84,7 @@ export class GameEngine {
   }
 
   getUniverseTimeSeconds(): Decimal {
-    return getUniverseTimeSeconds(this.state, this.config)
+    return getUniverseTimeSeconds(this.state)
   }
 
   getCosmicScale(): Decimal {
@@ -400,21 +400,27 @@ export class GameEngine {
       this.state.compressionLevel = 0
       this.state.inflationLevel = 0
       this.state.reheatProgress = dZero()
+      this.state.universeTime = D(UNIVERSE_TIME_SECONDS.planck)
       return true
     }
 
     this.state.gravityUnlocked = true
-    if (phase === '0B') return true
+    if (phase === '0B') {
+      this.state.universeTime = D(UNIVERSE_TIME_SECONDS.expansion)
+      return true
+    }
 
     this.state.compressionLevel = this.config.phase0.curvatureMaxLevel
     if (phase === '0C') {
       this.state.inflationLevel = 0
       this.state.reheatProgress = dZero()
+      this.state.universeTime = D(UNIVERSE_TIME_SECONDS.strongForce)
       return true
     }
 
     this.state.inflationLevel = this.config.phase0.inflationMaxLevel
     this.state.reheatProgress = D(1)
+    this.state.universeTime = D(UNIVERSE_TIME_SECONDS.reheat)
     if (phase === '0D') return true
 
     // complete: 补齐全部粒子，避免结算界面显示未完成状态
@@ -480,6 +486,13 @@ export class GameEngine {
     }
 
     this.state.energy = add(this.state.energy, this.getEnergyProduction().mul(dtSeconds))
+    // 宇宙时间随当前时间流速累计：v(tₚ/秒) × 1 tₚ 的秒数 × Δt
+    this.state.universeTime = add(
+      this.state.universeTime,
+      this.getTimeFlow()
+        .mul(this.config.phase0.planckTimeSeconds)
+        .mul(dtSeconds),
+    )
 
     if (this.state.phase === '0C') {
       const gain = this.getTimeFlow()

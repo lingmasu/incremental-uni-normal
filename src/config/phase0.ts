@@ -7,6 +7,7 @@ import type { Phase0Config, PhaseInfo } from './types'
 export const PHASE0_CONFIG: Phase0Config = {
   energyPerPlanck: '10',
   baseTimeFlow: '0.1',
+  planckTimeSeconds: '5.391247e-44',
   gravityCost: '5',
   expansionCost: '50',
   curvatureBaseCost: '50',

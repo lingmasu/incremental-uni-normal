@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { storeToRefs } from 'pinia'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import BgmPlayer from './components/BgmPlayer.vue'
 import DevPanel from './components/DevPanel.vue'
 import OfflineSummaryCard from './components/OfflineSummaryCard.vue'
 import ParticlePanel from './components/ParticlePanel.vue'
@@ -10,7 +9,6 @@ import SettingsPanel from './components/SettingsPanel.vue'
 import StageBanner from './components/StageBanner.vue'
 import TheoryPanel from './components/TheoryPanel.vue'
 import UpgradeShop from './components/UpgradeShop.vue'
-import VisualPlaceholder from './components/VisualPlaceholder.vue'
 import type { ParticleId } from './config'
 import { useGameStore } from './stores/game'
 
@@ -31,12 +29,6 @@ const {
 const activeTab = ref<TabId>('main')
 const settingsOpen = ref(false)
 
-const curvatureUpgrades = computed(() =>
-  snapshot.value.upgrades.filter((upgrade) => upgrade.id === 'curvature'),
-)
-const inflationUpgrades = computed(() =>
-  snapshot.value.upgrades.filter((upgrade) => upgrade.id === 'inflation'),
-)
 const unlockableCount = computed(() =>
   snapshot.value.particleGroups.reduce(
     (total, group) => total + group.particles.filter((particle) => particle.canUnlock).length,
@@ -49,6 +41,12 @@ const theoryAttention = computed(() =>
 const reheatPercent = computed(
   () => `${(snapshot.value.universe.reheatProgress * 100).toFixed(decimals.value)}%`,
 )
+const upgradeSubtitle = computed(() => {
+  const phase = snapshot.value.stage.phase
+  if (phase === '0B') return '时空曲率'
+  if (phase === '0C' || phase === '0D' || phase === 'complete') return '时空曲率与空间暴胀'
+  return '第0阶段升级'
+})
 
 onMounted(() => store.start())
 onUnmounted(() => store.stop())
@@ -147,236 +145,260 @@ function handleHardReset(): void {
       </button>
     </nav>
 
-    <main class="layout">
-      <section class="column">
-        <OfflineSummaryCard
-          v-if="offlineSummary"
-          :summary="offlineSummary"
-          :decimals="decimals"
-          :goal-text="snapshot.stage.goalText"
-          @dismiss="store.dismissOfflineSummary()"
-        />
+    <main class="tab-content">
+      <OfflineSummaryCard
+        v-if="offlineSummary"
+        :summary="offlineSummary"
+        :decimals="decimals"
+        :goal-text="snapshot.stage.goalText"
+        @dismiss="store.dismissOfflineSummary()"
+      />
 
-        <template v-if="activeTab === 'main'">
+      <template v-if="activeTab === 'main'">
+        <div class="main-stack">
           <StageBanner :stage="snapshot.stage" :decimals="decimals" />
           <ResourcePanel :resources="snapshot.resources" />
 
-          <section class="card action-card">
-            <header class="card-head">
-              <h3>当前操作</h3>
-              <span class="tag">{{ snapshot.stage.label }}</span>
-            </header>
+          <div class="layout">
+            <div class="column">
+              <UpgradeShop
+                v-if="snapshot.upgrades.length > 0 && snapshot.stage.phase !== 'complete'"
+                :upgrades="snapshot.upgrades"
+                title="升级"
+                :subtitle="upgradeSubtitle"
+                @buy="store.buyUpgrade($event)"
+              />
 
-            <template v-if="snapshot.stage.phase === '0A'">
-              <div v-if="!snapshot.universe.gravityUnlocked" class="action-block">
-                <p class="action-text">先在「理论」页购买引力（5 Eₚ），再触发宇宙膨胀。</p>
-                <button type="button" class="action-button" @click="activeTab = 'theory'">
-                  <span class="action-main">前往理论页</span>
-                  <span class="action-hint">购买引力</span>
-                </button>
-              </div>
-              <div v-else class="action-block">
-                <p class="action-text">能量达到 {{ snapshot.universe.expansionCost }} Eₚ 后，手动触发宇宙膨胀。</p>
-                <button
-                  type="button"
-                  class="action-button action-expand"
-                  :disabled="!snapshot.universe.canStartExpansion"
-                  @click="store.startExpansion()"
+              <section class="card action-card">
+                <header class="card-head">
+                  <h3>当前操作</h3>
+                  <span class="tag">{{ snapshot.stage.label }}</span>
+                </header>
+
+                <template v-if="snapshot.stage.phase === '0A'">
+                  <div v-if="!snapshot.universe.gravityUnlocked" class="action-block">
+                    <p class="action-text">先在「理论」页购买引力（5 Eₚ），再触发宇宙膨胀。</p>
+                    <button type="button" class="action-button" @click="activeTab = 'theory'">
+                      <span class="action-main">前往理论页</span>
+                      <span class="action-hint">购买引力</span>
+                    </button>
+                  </div>
+                  <div v-else class="action-block">
+                    <p class="action-text">
+                      能量达到 {{ snapshot.universe.expansionCost }} Eₚ 后，手动触发宇宙膨胀。
+                    </p>
+                    <button
+                      type="button"
+                      class="action-button action-expand"
+                      :disabled="!snapshot.universe.canStartExpansion"
+                      @click="store.startExpansion()"
+                    >
+                      <span class="action-main">触发宇宙膨胀</span>
+                      <span class="action-hint">消耗 {{ snapshot.universe.expansionCost }} Eₚ</span>
+                    </button>
+                  </div>
+                </template>
+
+                <template v-else-if="snapshot.stage.phase === '0B'">
+                  <div class="action-block">
+                    <p class="action-text">
+                      时空曲率 {{ snapshot.stage.currentAmount }} / {{ snapshot.stage.goalAmount }}。
+                      每级使时间流速与能量产量 ×10。
+                    </p>
+                    <p v-if="!snapshot.stage.reached" class="action-text muted">
+                      在「升级」区购买时空曲率。
+                    </p>
+                    <template v-else>
+                      <p class="action-text ok-text">
+                        时空曲率已满级，前往「理论」页购买强核力，进入空间暴胀。
+                      </p>
+                      <button
+                        type="button"
+                        class="action-button"
+                        @click="activeTab = 'theory'"
+                      >
+                        <span class="action-main">前往理论页</span>
+                        <span class="action-hint">购买强核力</span>
+                      </button>
+                    </template>
+                  </div>
+                </template>
+
+                <template v-else-if="snapshot.stage.phase === '0C'">
+                  <div class="action-block">
+                    <p class="action-text">
+                      再加热进度 {{ reheatPercent }}。在「升级」区购买空间暴胀可加快进度。
+                    </p>
+                    <div class="progress-track">
+                      <div class="progress-fill" :style="{ width: reheatPercent }"></div>
+                    </div>
+                  </div>
+                </template>
+
+                <template v-else-if="snapshot.stage.phase === '0D'">
+                  <div class="action-block">
+                    <p class="action-text">
+                      已解锁 {{ snapshot.universe.unlockedCount }} / 18 种基本粒子。
+                      按 G1 → G5 顺序逐个解锁，每种消耗 1 个弦模。
+                    </p>
+                    <div class="progress-track">
+                      <div
+                        class="progress-fill"
+                        :style="{
+                          width: `${((snapshot.universe.unlockedCount / 18) * 100).toFixed(decimals)}%`,
+                        }"
+                      ></div>
+                    </div>
+                    <button
+                      type="button"
+                      class="action-button"
+                      @click="activeTab = 'particles'"
+                    >
+                      <span class="action-main">前往基本粒子界面</span>
+                      <span class="action-hint">
+                        当前组：{{ snapshot.universe.currentGroupName ?? '—' }}
+                      </span>
+                    </button>
+                  </div>
+                </template>
+
+                <template v-else>
+                  <div class="action-block">
+                    <p class="action-text ok-text">18 种基本粒子已产生，再加热自动完成。</p>
+                    <p class="action-text muted">
+                      用时 {{ snapshot.completion.elapsed }} · 粒子总数
+                      {{ snapshot.completion.totalParticles }} · 首个完成组
+                      {{ snapshot.completion.firstGroupName ?? '—' }}。
+                    </p>
+                    <p class="action-text">基本粒子库存已保存，等待第 1 阶段。</p>
+                  </div>
+                </template>
+
+                <div
+                  v-if="
+                    snapshot.universe.strongForceUnlocked &&
+                    snapshot.stage.phase !== 'complete'
+                  "
+                  class="action-block condense-block"
                 >
-                  <span class="action-main">触发宇宙膨胀</span>
-                  <span class="action-hint">消耗 {{ snapshot.universe.expansionCost }} Eₚ</span>
-                </button>
-              </div>
-            </template>
-
-            <template v-else-if="snapshot.stage.phase === '0B'">
-              <div class="action-block">
-                <p class="action-text">
-                  时空曲率 {{ snapshot.stage.currentAmount }} / {{ snapshot.stage.goalAmount }}。
-                  每级使时间流速与能量产量 ×10。
-                </p>
-                <button
-                  v-if="!snapshot.stage.reached"
-                  type="button"
-                  class="action-button"
-                  @click="activeTab = 'theory'"
-                >
-                  <span class="action-main">前往理论页</span>
-                  <span class="action-hint">购买时空曲率</span>
-                </button>
-                <p v-else class="action-text ok-text">
-                  时空曲率已满级，前往「理论」页购买强核力，进入空间暴胀。
-                </p>
-                <button v-if="snapshot.stage.reached" type="button" class="action-button" @click="activeTab = 'theory'">
-                  <span class="action-main">前往理论页</span>
-                  <span class="action-hint">购买强核力</span>
-                </button>
-              </div>
-            </template>
-
-            <template v-else-if="snapshot.stage.phase === '0C'">
-              <div class="action-block">
-                <p class="action-text">再加热进度 {{ reheatPercent }}。购买空间暴胀可加快进度。</p>
-                <div class="progress-track">
-                  <div class="progress-fill" :style="{ width: reheatPercent }"></div>
+                  <p class="action-text">
+                    弦模
+                    {{
+                      snapshot.resources.find((resource) => resource.id === 'stringModes')
+                        ?.amount ?? '0'
+                    }}
+                    个 · 剩余可凝聚 {{ snapshot.universe.stringModesRemaining }} / 18。
+                  </p>
+                  <button
+                    type="button"
+                    class="action-button action-condense"
+                    :disabled="!snapshot.universe.canCondenseStringMode"
+                    @click="store.condenseStringMode()"
+                  >
+                    <span class="action-main">凝聚弦模 +1</span>
+                    <span class="action-hint">消耗 {{ snapshot.universe.stringModeCost }} Eₚ</span>
+                  </button>
                 </div>
-              </div>
-            </template>
+              </section>
 
-            <template v-else-if="snapshot.stage.phase === '0D'">
-              <div class="action-block">
-                <p class="action-text">
-                  已解锁 {{ snapshot.universe.unlockedCount }} / 18 种基本粒子。
-                  按 G1 → G5 顺序逐个解锁，每种消耗 1 个弦模。
+              <DevPanel v-if="snapshot.dev" />
+            </div>
+
+            <aside class="column">
+              <section class="card status-card">
+                <header class="card-head">
+                  <h3>宇宙状态</h3>
+                  <span class="tag">{{ snapshot.stage.label }}</span>
+                </header>
+                <dl class="info-list">
+                  <div>
+                    <dt>宇宙时间</dt>
+                    <dd>{{ snapshot.universe.timeDisplay }}</dd>
+                  </div>
+                  <div>
+                    <dt>时间流速</dt>
+                    <dd>{{ snapshot.universe.timeFlowDisplay }}</dd>
+                  </div>
+                  <div>
+                    <dt>宇宙尺度</dt>
+                    <dd>{{ snapshot.universe.scaleDisplay }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ snapshot.stage.phase === '0D' ? '再加热产能' : '能量产量' }}</dt>
+                    <dd>+{{ snapshot.universe.energyPerSecond }} Eₚ/秒</dd>
+                  </div>
+                  <div v-if="snapshot.universe.energyPerPlanck">
+                    <dt>每 tₚ 产量</dt>
+                    <dd>{{ snapshot.universe.energyPerPlanck }} Eₚ/tₚ</dd>
+                  </div>
+                  <div v-if="snapshot.universe.strongForceUnlocked">
+                    <dt>暗物质</dt>
+                    <dd>
+                      {{ snapshot.universe.darkMatterCount }} · {{ snapshot.universe.darkMatterBonus }}
+                    </dd>
+                  </div>
+                  <div v-if="snapshot.universe.strongForceUnlocked">
+                    <dt>弦模剩余额度</dt>
+                    <dd>{{ snapshot.universe.stringModesRemaining }} / 18</dd>
+                  </div>
+                  <div>
+                    <dt>已点亮理论</dt>
+                    <dd>
+                      引力{{ snapshot.universe.gravityUnlocked ? '✓' : '—' }} · 强核力{{
+                        snapshot.universe.strongForceUnlocked ? '✓' : '—'
+                      }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>基本粒子摘要</dt>
+                    <dd>
+                      {{ snapshot.universe.unlockedCount }} / 18 种 ·
+                      {{ snapshot.universe.totalParticles }} 个
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>游玩时间</dt>
+                    <dd>{{ snapshot.meta.playTime }}</dd>
+                  </div>
+                  <div>
+                    <dt>游戏速度</dt>
+                    <dd>{{ snapshot.meta.speed }}</dd>
+                  </div>
+                </dl>
+                <p v-if="snapshot.universe.eventHint" class="event-hint">
+                  {{ snapshot.universe.eventHint }}
                 </p>
-                <div class="progress-track">
-                  <div class="progress-fill" :style="{ width: `${((snapshot.universe.unlockedCount / 18) * 100).toFixed(decimals)}%` }"></div>
-                </div>
-                <button type="button" class="action-button" @click="activeTab = 'particles'">
-                  <span class="action-main">前往基本粒子界面</span>
-                  <span class="action-hint">当前组：{{ snapshot.universe.currentGroupName ?? '—' }}</span>
-                </button>
-              </div>
-            </template>
+              </section>
+            </aside>
+          </div>
+        </div>
+      </template>
 
-            <template v-else>
-              <div class="action-block">
-                <p class="action-text ok-text">18 种基本粒子已产生，再加热自动完成。</p>
-                <p class="action-text muted">
-                  用时 {{ snapshot.completion.elapsed }} · 粒子总数 {{ snapshot.completion.totalParticles }} · 首个完成组
-                  {{ snapshot.completion.firstGroupName ?? '—' }}。
-                </p>
-                <p class="action-text">基本粒子库存已保存，等待第 1 阶段。</p>
-              </div>
-            </template>
+      <ParticlePanel
+        v-else-if="activeTab === 'particles'"
+        :groups="snapshot.particleGroups"
+        :unlocked-count="snapshot.universe.unlockedCount"
+        :total-groups="snapshot.universe.totalGroups"
+        :particles-open="snapshot.universe.particlesOpen"
+        :phase="snapshot.stage.phase"
+        :decimals="decimals"
+        @unlock="handleUnlockParticle"
+      />
 
-            <div
-              v-if="snapshot.universe.strongForceUnlocked && snapshot.stage.phase !== 'complete'"
-              class="action-block condense-block"
-            >
-              <p class="action-text">
-                弦模 {{ snapshot.resources.find((resource) => resource.id === 'stringModes')?.amount ?? '0' }} 个 ·
-                剩余可凝聚 {{ snapshot.universe.stringModesRemaining }} / 18。
-              </p>
-              <button
-                type="button"
-                class="action-button action-condense"
-                :disabled="!snapshot.universe.canCondenseStringMode"
-                @click="store.condenseStringMode()"
-              >
-                <span class="action-main">凝聚弦模 +1</span>
-                <span class="action-hint">消耗 {{ snapshot.universe.stringModeCost }} Eₚ</span>
-              </button>
-            </div>
-          </section>
-
-          <UpgradeShop
-            v-if="inflationUpgrades.length > 0 && snapshot.stage.phase === '0C'"
-            :upgrades="inflationUpgrades"
-            title="空间暴胀"
-            subtitle="0C 的唯一升级"
-            @buy="store.buyUpgrade($event)"
-          />
-
-          <section class="summary-card card">
-            <header class="card-head">
-              <h3>阶段目标</h3>
-            </header>
-            <p class="summary-text">{{ snapshot.stage.goalText }}</p>
-            <p v-if="snapshot.universe.eventHint" class="event-hint">{{ snapshot.universe.eventHint }}</p>
-          </section>
-
-          <DevPanel v-if="snapshot.dev" />
-        </template>
-
-        <ParticlePanel
-          v-else-if="activeTab === 'particles'"
-          :groups="snapshot.particleGroups"
-          :unlocked-count="snapshot.universe.unlockedCount"
-          :total-groups="snapshot.universe.totalGroups"
-          :particles-open="snapshot.universe.particlesOpen"
-          :phase="snapshot.stage.phase"
-          :decimals="decimals"
-          @unlock="handleUnlockParticle"
-        />
-
-        <TheoryPanel
-          v-else
-          :theory="snapshot.theory"
-          :curvature-upgrades="curvatureUpgrades"
-          @buy-force="handleBuyForce"
-          @buy-upgrade="store.buyUpgrade($event)"
-        />
-      </section>
-
-      <aside class="column">
-        <VisualPlaceholder :stage="snapshot.stage" :visual="snapshot.visual" />
-
-        <section class="card">
-          <header class="card-head">
-            <h3>宇宙状态</h3>
-          </header>
-          <dl class="info-list">
-            <div>
-              <dt>宇宙时间</dt>
-              <dd>{{ snapshot.universe.timeDisplay }}</dd>
-            </div>
-            <div v-if="snapshot.stage.phase === '0A' || snapshot.stage.phase === '0B' || snapshot.stage.phase === '0C'">
-              <dt>时间流速</dt>
-              <dd>{{ snapshot.universe.timeFlowDisplay }}</dd>
-            </div>
-            <div>
-              <dt>宇宙尺度</dt>
-              <dd>{{ snapshot.universe.scaleDisplay }}</dd>
-            </div>
-            <div>
-              <dt>{{ snapshot.stage.phase === '0D' ? '再加热产能' : '能量产量' }}</dt>
-              <dd>+{{ snapshot.universe.energyPerSecond }} Eₚ/秒</dd>
-            </div>
-            <div v-if="snapshot.universe.energyPerPlanck">
-              <dt>每 tₚ 产量</dt>
-              <dd>{{ snapshot.universe.energyPerPlanck }} Eₚ/tₚ</dd>
-            </div>
-            <div v-if="snapshot.universe.strongForceUnlocked">
-              <dt>暗物质</dt>
-              <dd>{{ snapshot.universe.darkMatterCount }} · {{ snapshot.universe.darkMatterBonus }}</dd>
-            </div>
-            <div v-if="snapshot.universe.strongForceUnlocked">
-              <dt>弦模剩余额度</dt>
-              <dd>{{ snapshot.universe.stringModesRemaining }} / 18</dd>
-            </div>
-            <div>
-              <dt>已点亮理论</dt>
-              <dd>
-                引力{{ snapshot.universe.gravityUnlocked ? '✓' : '—' }} · 强核力{{
-                  snapshot.universe.strongForceUnlocked ? '✓' : '—'
-                }}
-              </dd>
-            </div>
-            <div>
-              <dt>基本粒子摘要</dt>
-              <dd>{{ snapshot.universe.unlockedCount }} / 18 种 · {{ snapshot.universe.totalParticles }} 个</dd>
-            </div>
-            <div>
-              <dt>游玩时间</dt>
-              <dd>{{ snapshot.meta.playTime }}</dd>
-            </div>
-            <div>
-              <dt>游戏速度</dt>
-              <dd>{{ snapshot.meta.speed }}</dd>
-            </div>
-          </dl>
-          <p v-if="snapshot.universe.eventHint" class="event-hint">{{ snapshot.universe.eventHint }}</p>
-        </section>
-      </aside>
+      <TheoryPanel
+        v-else
+        :theory="snapshot.theory"
+        @buy-force="handleBuyForce"
+      />
     </main>
 
     <footer class="app-footer">
       <p v-if="snapshot.meta.temporaryBalance" class="muted">
         当前数值为第0阶段占位数据（设计文档§六），不代表最终平衡。
       </p>
-      <p class="muted">第0阶段覆盖奇点至再加热：0A 奇点 → 0B 膨胀 → 0C 空间暴胀 → 0D 再加热。</p>
-      <BgmPlayer />
+      <p class="muted">
+        第0阶段覆盖奇点至再加热：0A 奇点 → 0B 膨胀 → 0C 空间暴胀 → 0D 再加热。
+      </p>
     </footer>
 
     <SettingsPanel
@@ -459,6 +481,14 @@ function handleHardReset(): void {
   background: rgba(255, 207, 107, 0.16);
   color: var(--warn);
   font-size: 0.66rem;
+}
+
+.tab-content,
+.main-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
 }
 
 .action-card {
@@ -566,24 +596,24 @@ function handleHardReset(): void {
   transition: width 160ms linear;
 }
 
-.summary-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.summary-text {
-  margin: 0;
-  font-size: 0.88rem;
+.status-card {
+  position: sticky;
+  top: 1.25rem;
 }
 
 .event-hint {
-  margin: 0.6rem 0 0;
+  margin: 0.8rem 0 0;
   padding: 0.5rem 0.75rem;
   border-radius: var(--radius-sm);
   background: rgba(87, 214, 162, 0.1);
   border: 1px solid rgba(87, 214, 162, 0.3);
   color: var(--ok);
   font-size: 0.82rem;
+}
+
+@media (max-width: 900px) {
+  .status-card {
+    position: static;
+  }
 }
 </style>

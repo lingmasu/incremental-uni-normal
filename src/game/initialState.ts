@@ -1,4 +1,5 @@
 import type { GameConfig, ParticleId } from '../config'
+import { UNIVERSE_TIME_SECONDS } from '../config'
 import { D, dZero, type Decimal } from '../utils/bigNumber'
 import type { GameState } from './types'
 
@@ -20,6 +21,7 @@ export function createInitialState(config: GameConfig): GameState {
   return {
     phase: '0A',
     energy: D(config.startingEnergy),
+    universeTime: D(UNIVERSE_TIME_SECONDS.planck),
     stringModes: 0,
     gravityUnlocked: false,
     compressionLevel: 0,

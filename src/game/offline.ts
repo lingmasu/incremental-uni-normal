@@ -11,6 +11,7 @@ import {
   allParticlesProduced,
   getEnergyProduction,
   getParticleAutoProductionRate,
+  getTimeFlow,
 } from './phase0'
 import type { GameState } from './types'
 
@@ -46,7 +47,7 @@ function skip(config: GameConfig, reason: OfflineSkipReason): OfflineSummary {
 
 /**
  * 按最后保存时间批量结算离线收益。
- * 只结算能量与已解锁粒子的自动产生；不推进宇宙时间、再加热进度、阶段或游玩时长，
+ * 只结算能量、宇宙时间与已解锁粒子的自动产生；不推进再加热进度、阶段或游玩时长，
  * 也不自动购买、凝聚弦模或解锁粒子。
  * 引力解锁后离线产量按 125% 结算（设计文档：引力被动 +25%）。
  */
@@ -71,6 +72,16 @@ export function settleOffline(
 
   const energyGained = mul(mul(getEnergyProduction(state, config), multiplier), durationSeconds)
   state.energy = add(state.energy, energyGained)
+
+  if (state.phase !== 'complete') {
+    state.universeTime = add(
+      state.universeTime,
+      mul(
+        mul(getTimeFlow(state, config), config.phase0.planckTimeSeconds),
+        durationSeconds,
+      ),
+    )
+  }
 
   const particleGained = emptyParticleGains(config)
   let totalParticlesGained = dZero()

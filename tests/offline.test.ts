@@ -19,6 +19,7 @@ describe('离线收益', () => {
     expect(summary.durationSeconds).toBe(3600)
     expect(summary.energyGained.eq(3600)).toBe(true)
     expect(engine.state.energy.eq(3610)).toBe(true)
+    expect(engine.state.universeTime.gt('1e-44')).toBe(true)
     expect(engine.state.phase).toBe('0A')
     expect(engine.state.stats.playTimeSeconds).toBe(5)
   })

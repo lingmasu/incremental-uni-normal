@@ -63,6 +63,8 @@ export interface Phase0Config {
   energyPerPlanck: string
   /** 初始时间流速 v，单位 tₚ/现实秒 */
   baseTimeFlow: string
+  /** 1 tₚ 对应的现实秒数，用于把时间流速换算成宇宙时间 */
+  planckTimeSeconds: string
   gravityCost: string
   expansionCost: string
   curvatureBaseCost: string

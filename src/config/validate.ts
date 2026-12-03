@@ -90,6 +90,7 @@ export function validateConfig(config: GameConfig): string[] {
   const numericFields: Array<[string, string | number]> = [
     ['每普朗克能量', p0.energyPerPlanck],
     ['基础时间流速', p0.baseTimeFlow],
+    ['普朗克时间换算', p0.planckTimeSeconds],
     ['引力价格', p0.gravityCost],
     ['宇宙膨胀价格', p0.expansionCost],
     ['时空曲率基础价格', p0.curvatureBaseCost],

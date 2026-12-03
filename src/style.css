@@ -33,7 +33,11 @@ body {
 
 body {
   color: var(--text);
-  background: url('/gojo vs sunuo.jpg') center center / cover no-repeat;
+  background-color: #04060d;
+  background-image: url('/cosmos-bg.svg');
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
   background-attachment: fixed;
 }
 

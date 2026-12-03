@@ -27,6 +27,25 @@ describe('初始状态与自动产能', () => {
     engine.simulate(10)
     expect(engine.state.energy.toNumber()).toBeCloseTo(10, 5)
   })
+
+  it('宇宙时间按时间流速累积，升级后流速提高', () => {
+    const engine = createTestEngine()
+    const start = engine.getUniverseTimeSeconds()
+    engine.simulate(10)
+    const baseDelta = engine.getUniverseTimeSeconds().sub(start)
+    expect(baseDelta.gt(0)).toBe(true)
+
+    engine.injectResource('energy', 55)
+    engine.buyUpgrade('gravity')
+    engine.startExpansion()
+    engine.injectResource('energy', 50)
+    engine.buyUpgrade('curvature')
+
+    const beforeFast = engine.getUniverseTimeSeconds()
+    engine.simulate(10)
+    const fastDelta = engine.getUniverseTimeSeconds().sub(beforeFast)
+    expect(fastDelta.div(baseDelta).toNumber()).toBeCloseTo(10, 3)
+  })
 })
 
 describe('0A：引力与宇宙膨胀', () => {

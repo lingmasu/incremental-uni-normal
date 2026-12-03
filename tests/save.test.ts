@@ -107,10 +107,11 @@ describe('存档序列化与校验', () => {
     })
     expect(migrated.ok).toBe(true)
     if (!migrated.ok) return
-    expect(migrated.version).toBe(3)
+    expect(migrated.version).toBe(4)
     expect(migrated.data.phase).toBe('0C')
     expect(migrated.data.compressionLevel).toBe(8)
     expect(migrated.data.stringModes).toBe(4)
+    expect(migrated.data.universeTime).toBe('1e-36')
     expect(migrated.data.settings).toEqual({ autoSave: true, decimals: 2 })
 
     const loaded = deserializeSave(migrated.data, GAME_CONFIG)
@@ -130,7 +131,7 @@ describe('存档序列化与校验', () => {
     })
     expect(migrated.ok).toBe(true)
     if (!migrated.ok) return
-    expect(migrated.version).toBe(3)
+    expect(migrated.version).toBe(4)
     const loaded = deserializeSave(migrated.data, GAME_CONFIG)
     expect(loaded.ok).toBe(true)
     if (!loaded.ok) return

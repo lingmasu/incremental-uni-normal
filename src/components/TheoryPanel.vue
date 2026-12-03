@@ -1,21 +1,13 @@
 <script setup lang="ts">
-import type { UpgradeSnapshot, TheorySnapshot } from '../game/snapshot'
+import type { TheorySnapshot } from '../game/snapshot'
 
 defineProps<{
   theory: TheorySnapshot[]
-  curvatureUpgrades: UpgradeSnapshot[]
 }>()
 
 const emit = defineEmits<{
   (event: 'buy-force', action: 'gravity' | 'strongForce'): void
-  (event: 'buy-upgrade', upgradeId: string): void
 }>()
-
-function upgradeButtonLabel(upgrade: UpgradeSnapshot): string {
-  if (upgrade.maxed) return '已满级'
-  if (!upgrade.unlocked) return '未开放'
-  return '购买'
-}
 </script>
 
 <template>
@@ -23,7 +15,9 @@ function upgradeButtonLabel(upgrade: UpgradeSnapshot): string {
     <header class="card-head">
       <div>
         <h3>理论</h3>
-        <p class="muted panel-sub">第0阶段可用：引力、强核力。弱核力与电磁力将在第1阶段点亮。</p>
+        <p class="muted panel-sub">
+          第0阶段可用：引力、强核力。时空曲率与空间暴胀升级已移至主界面。弱核力与电磁力将在第1阶段点亮。
+        </p>
       </div>
     </header>
 
@@ -63,33 +57,6 @@ function upgradeButtonLabel(upgrade: UpgradeSnapshot): string {
           >
             {{ force.buy.label }}
           </button>
-        </div>
-
-        <div v-if="force.id === 'gravity' && curvatureUpgrades.length > 0" class="curvature-block">
-          <div class="curvature-head">
-            <h5>时空曲率</h5>
-            <span class="muted">每级使时间流速与能量产量 ×10</span>
-          </div>
-          <article
-            v-for="upgrade in curvatureUpgrades"
-            :key="upgrade.id"
-            class="curvature-row"
-            :class="{ locked: !upgrade.unlocked, maxed: upgrade.maxed }"
-          >
-            <div class="curvature-info">
-              <strong>{{ upgrade.name }} Lv.{{ upgrade.level }} / {{ upgrade.maxLevel }}</strong>
-              <span class="curvature-cost">价格：{{ upgrade.cost }} Eₚ</span>
-              <span v-if="upgrade.reason" class="reason">{{ upgrade.reason }}</span>
-            </div>
-            <button
-              type="button"
-              class="buy-button"
-              :disabled="!upgrade.canBuy"
-              @click="emit('buy-upgrade', upgrade.id)"
-            >
-              {{ upgradeButtonLabel(upgrade) }}
-            </button>
-          </article>
         </div>
       </article>
     </div>
@@ -204,59 +171,5 @@ function upgradeButtonLabel(upgrade: UpgradeSnapshot): string {
 .buy-button:disabled {
   cursor: not-allowed;
   opacity: 0.4;
-}
-
-.curvature-block {
-  margin-top: 0.8rem;
-  padding-top: 0.75rem;
-  border-top: 1px dashed rgba(120, 160, 255, 0.14);
-}
-
-.curvature-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-
-.curvature-head h5 {
-  margin: 0;
-  font-size: 0.88rem;
-}
-
-.curvature-head .muted {
-  font-size: 0.74rem;
-}
-
-.curvature-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.6rem 0.7rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: rgba(110, 168, 255, 0.05);
-}
-
-.curvature-row.locked {
-  opacity: 0.6;
-}
-
-.curvature-row.maxed {
-  border-color: rgba(87, 214, 162, 0.35);
-}
-
-.curvature-info {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  font-size: 0.8rem;
-}
-
-.curvature-cost {
-  color: var(--accent);
-  font-variant-numeric: tabular-nums;
 }
 </style>

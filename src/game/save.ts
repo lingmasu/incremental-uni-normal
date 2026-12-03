@@ -1,12 +1,12 @@
 import type { GameConfig, Phase } from '../config'
-import { isDecimals, isParticleId, isPhase } from '../config'
+import { UNIVERSE_TIME_SECONDS, isDecimals, isParticleId, isPhase } from '../config'
 import { D, isDecimalText, type Decimal } from '../utils/bigNumber'
 import { createInitialState } from './initialState'
 import { allParticlesProduced, getUnlockedParticleCount } from './phase0'
 import type { GameState, GameStats } from './types'
 
 /** 存档结构版本号：结构变化时递增，并在 SAVE_MIGRATIONS 中补充迁移函数。 */
-export const SAVE_SCHEMA_VERSION = 3
+export const SAVE_SCHEMA_VERSION = 4
 
 export const DEFAULT_SAVE_KEY = 'physics-game.save'
 
@@ -41,6 +41,7 @@ export interface SavedGame {
   savedAt: number
   phase: Phase
   energy: string
+  universeTime: string
   stringModes: number
   gravityUnlocked: boolean
   compressionLevel: number
@@ -69,6 +70,7 @@ export type MigrationResult =
  * 版本迁移函数：输入旧版本原始对象，返回版本号 +1 的对象。
  * v1 → v2：补齐第0阶段宇宙字段，并把旧的 particles 资源映射为 stringModes。
  * v2 → v3：从通用升级/资源结构迁移到显式子阶段、18 种粒子与理论配置。
+ * v3 → v4：宇宙时间由阶段锚点改为随流速累积的显式字段。
  */
 export type SaveMigration = (raw: Record<string, unknown>) => Record<string, unknown>
 
@@ -134,6 +136,14 @@ export const SAVE_MIGRATIONS: Record<number, SaveMigration> = {
     }
     return data
   },
+  3: (raw) => {
+    const phase = raw.phase
+    let universeTime: string = UNIVERSE_TIME_SECONDS.planck
+    if (phase === '0B') universeTime = UNIVERSE_TIME_SECONDS.expansion
+    else if (phase === '0C') universeTime = UNIVERSE_TIME_SECONDS.strongForce
+    else if (phase === '0D' || phase === 'complete') universeTime = UNIVERSE_TIME_SECONDS.reheat
+    return { ...raw, version: 4, universeTime }
+  },
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -169,6 +179,7 @@ export function serializeGameState(state: GameState, savedAt: number): SavedGame
     savedAt,
     phase: state.phase,
     energy: state.energy.toString(),
+    universeTime: state.universeTime.toString(),
     stringModes: state.stringModes,
     gravityUnlocked: state.gravityUnlocked,
     compressionLevel: state.compressionLevel,
@@ -281,6 +292,12 @@ export function deserializeSave(raw: unknown, config: GameConfig): DeserializeRe
   const energy = readDecimal(data.energy, '能量')
   if (!energy.ok) return invalid(energy.message)
 
+  const universeTime = readDecimal(
+    data.universeTime ?? UNIVERSE_TIME_SECONDS.planck,
+    '宇宙时间',
+  )
+  if (!universeTime.ok) return invalid(universeTime.message)
+
   if (
     typeof data.stringModes !== 'number' ||
     !Number.isInteger(data.stringModes) ||
@@ -320,6 +337,7 @@ export function deserializeSave(raw: unknown, config: GameConfig): DeserializeRe
   const state = createInitialState(config)
   state.phase = phase
   state.energy = energy.value
+  state.universeTime = universeTime.value
   state.stringModes = data.stringModes
   state.gravityUnlocked = data.gravityUnlocked
   state.compressionLevel = data.compressionLevel

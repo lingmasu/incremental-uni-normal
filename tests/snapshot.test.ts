@@ -36,6 +36,8 @@ describe('界面快照', () => {
     expect(snapshot.particleGroups.every((group) => group.hidden)).toBe(true)
     expect(snapshot.universe.particlesOpen).toBe(false)
     expect(snapshot.universe.canStartExpansion).toBe(false)
+    expect(snapshot.universe.timeDisplay).toContain('秒')
+    expect(snapshot.universe.timeFlowDisplay).toBe('0.1 tₚ/秒')
     expect(snapshot.settings).toEqual({ autoSave: true, decimals: 2 })
     expect(snapshot.dev).toBe(false)
   })
@@ -93,6 +95,7 @@ describe('界面快照', () => {
     expect(snapshot.universe.unlockedCount).toBe(1)
     expect(snapshot.universe.currentGroupName).toContain('G2')
     expect(snapshot.universe.darkMatterCount).toBe('1,000')
+    expect(snapshot.upgrades).toHaveLength(0)
   })
 
   it('小数位数设置作用于所有数值显示', () => {

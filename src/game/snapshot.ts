@@ -1,6 +1,6 @@
 import type { Decimals, ParticleGroupId, ParticleId, Phase } from '../config'
 import { getParticleGroupDef, getPhaseInfo } from '../config'
-import { D, formatNumber, log10Number, type Decimal } from '../utils/bigNumber'
+import { D, formatNumber, type Decimal } from '../utils/bigNumber'
 import type { GameEngine } from './engine'
 import {
   getCompletedGroupCount,
@@ -128,12 +128,6 @@ export interface SettingsSnapshot {
   decimals: Decimals
 }
 
-export interface VisualSnapshot {
-  phase: Phase
-  particleCount: number
-  energyIntensity: number
-}
-
 export interface GameSnapshot {
   stage: StageSnapshot
   resources: ResourceSnapshot[]
@@ -151,13 +145,7 @@ export interface GameSnapshot {
     playTime: string
     speed: string
   }
-  visual: VisualSnapshot
   dev: boolean
-}
-
-function clamp(value: number, minValue: number, maxValue: number): number {
-  if (Number.isNaN(value)) return minValue
-  return Math.min(maxValue, Math.max(minValue, value))
 }
 
 export function formatDuration(totalSeconds: number): string {
@@ -286,7 +274,7 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
   ]
 
   const upgrades: UpgradeSnapshot[] = []
-  if (state.gravityUnlocked) {
+  if (state.phase === '0B') {
     const cost = engine.getCurvatureCost()
     const maxed = engine.isUpgradeMaxed('curvature')
     upgrades.push({
@@ -308,7 +296,7 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
             : null,
     })
   }
-  if (state.phase === '0C' || state.inflationLevel > 0) {
+  if (state.phase === '0C') {
     const cost = D(config.phase0.inflationCost)
     const maxed = engine.isUpgradeMaxed('inflation')
     upgrades.push({
@@ -457,14 +445,6 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
     ),
   }
 
-  const energyLog = log10Number(state.energy.add(1))
-  const particleLog = log10Number(totalParticles.add(1))
-  const visual: VisualSnapshot = {
-    phase: state.phase,
-    particleCount: particleLog < 0 ? 0 : Math.min(48, Math.floor(particleLog * 4) + 4),
-    energyIntensity: clamp(energyLog / 14, 0, 1),
-  }
-
   return {
     stage: {
       phase: state.phase,
@@ -523,7 +503,6 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
       playTime: formatDuration(state.stats.playTimeSeconds),
       speed: formatSpeed(engine.getSpeedMultiplier(), decimals),
     },
-    visual,
     dev: options.dev,
   }
 }

@@ -122,26 +122,9 @@ export function getReheatProgressNumber(state: GameState): number {
   return clamp01(state.reheatProgress.toNumber())
 }
 
-/** 宇宙时间只用于显示，不参与结算 */
-export function getUniverseTimeSeconds(state: GameState, _config: GameConfig): Decimal {
-  switch (state.phase) {
-    case '0A': {
-      const energy = state.energy.toNumber()
-      const exponent = Math.min(-43, -44 + energy / 50)
-      return pow(10, exponent)
-    }
-    case '0B': {
-      const exponent = -43 + (7 * state.compressionLevel) / 8
-      return pow(10, exponent)
-    }
-    case '0C': {
-      const exponent = -36 + 4 * getReheatProgressNumber(state)
-      return pow(10, exponent)
-    }
-    case '0D':
-    case 'complete':
-      return pow(10, -32)
-  }
+/** 宇宙时间（秒）：随真实时间按当前时间流速 v 累积，只用于显示 */
+export function getUniverseTimeSeconds(state: GameState): Decimal {
+  return state.universeTime
 }
 
 /** 宇宙尺度 a：购买空间暴胀后在 0C 内按 S 形从 1 增长到 10^26，0D 起固定 */

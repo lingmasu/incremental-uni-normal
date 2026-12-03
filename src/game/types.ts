@@ -12,6 +12,8 @@ export interface GameStats {
 export interface GameState {
   phase: Phase
   energy: Decimal
+  /** 宇宙时间（秒）：按时间流速 v 实时累积，只用于显示 */
+  universeTime: Decimal
   /** 当前持有的弦模数量（整数） */
   stringModes: number
   gravityUnlocked: boolean
