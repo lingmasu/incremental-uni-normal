@@ -3,6 +3,7 @@ import { storeToRefs } from 'pinia'
 import { onMounted, onUnmounted } from 'vue'
 import BgmPlayer from './components/BgmPlayer.vue'
 import DevPanel from './components/DevPanel.vue'
+import OfflineSummaryCard from './components/OfflineSummaryCard.vue'
 import ResourcePanel from './components/ResourcePanel.vue'
 import SavePanel from './components/SavePanel.vue'
 import StageBanner from './components/StageBanner.vue'
@@ -11,8 +12,15 @@ import VisualPlaceholder from './components/VisualPlaceholder.vue'
 import { useGameStore } from './stores/game'
 
 const store = useGameStore()
-const { snapshot, autoSaveEnabled, lastSavedAt, saveMessage, loadError, storagePersistent } =
-  storeToRefs(store)
+const {
+  snapshot,
+  autoSaveEnabled,
+  lastSavedAt,
+  saveMessage,
+  loadError,
+  storagePersistent,
+  offlineSummary,
+} = storeToRefs(store)
 
 onMounted(() => store.start())
 onUnmounted(() => store.stop())
@@ -70,6 +78,11 @@ function handleImport(text: string): void {
 
     <main class="layout">
       <section class="column">
+        <OfflineSummaryCard
+          v-if="offlineSummary"
+          :summary="offlineSummary"
+          @dismiss="store.dismissOfflineSummary()"
+        />
         <StageBanner :stage="snapshot.stage" />
         <ResourcePanel :resources="snapshot.resources" />
 

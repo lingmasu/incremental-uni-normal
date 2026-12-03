@@ -5,7 +5,7 @@ export const UPGRADES: UpgradeDef[] = [
   {
     id: 'gravity',
     name: '引力解锁',
-    description: '解锁引力，开放时空曲率升级。',
+    description: '解锁引力，开放时空曲率升级；被动：离线产量 +25%。',
     currency: 'energy',
     baseCost: '10',
     costGrowth: 1,

@@ -1,7 +1,12 @@
 import { defineStore } from 'pinia'
-import { computed, markRaw, ref } from 'vue'
+import { computed, markRaw, ref, shallowRef } from 'vue'
 import { GAME_CONFIG } from '../config'
 import { GameEngine } from '../game/engine'
+import {
+  settleOffline,
+  shouldShowOfflineSummary,
+  type OfflineSummary,
+} from '../game/offline'
 import { DEFAULT_SAVE_KEY, type DeserializeResult } from '../game/save'
 import { SETTINGS_KEY, SaveController, type ImportOutcome } from '../game/saveController'
 import { buildSnapshot, type GameSnapshot } from '../game/snapshot'
@@ -36,6 +41,13 @@ export const useGameStore = defineStore('game', () => {
   })
 
   const restoreOutcome = saveController.restore()
+
+  // 离线结算在恢复存档时立即执行；摘要用 shallowRef，避免 Vue 深度代理 Decimal
+  const offlineSummary = shallowRef<OfflineSummary | null>(null)
+  if (restoreOutcome.status === 'restored') {
+    const summary = settleOffline(engine.state, GAME_CONFIG, restoreOutcome.savedAt)
+    if (shouldShowOfflineSummary(summary)) offlineSummary.value = summary
+  }
 
   const loadError = ref<string | null>(
     restoreOutcome.status === 'failed'
@@ -185,6 +197,10 @@ export const useGameStore = defineStore('game', () => {
     return outcome
   }
 
+  function dismissOfflineSummary(): void {
+    offlineSummary.value = null
+  }
+
   function devInject(resourceId: string, amount: string): void {
     if (!devMode) return
     engine.injectResource(resourceId, D(amount))
@@ -230,6 +246,7 @@ export const useGameStore = defineStore('game', () => {
     devMode,
     snapshot,
     storagePersistent,
+    offlineSummary,
     loadError,
     autoSaveEnabled,
     lastSavedAt,
@@ -242,6 +259,7 @@ export const useGameStore = defineStore('game', () => {
     buy,
     toggleAutoSave,
     saveNow,
+    dismissOfflineSummary,
     exportSaveJson,
     exportOriginalSaveText,
     confirmOverwrite,
