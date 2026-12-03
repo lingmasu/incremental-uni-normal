@@ -1,224 +1,256 @@
 import { defineStore } from 'pinia'
-import { AUTO_SAVE_INTERVAL_MS, SAVE_STORAGE_KEY } from '../config/game'
-import {
-  advanceStage0,
-  energyPerSecond,
-  finalizeStage0,
-  purchaseCurvature,
-  purchaseExpansion,
-  purchaseGravity,
-  purchaseInflation,
-  purchaseStrongForce,
-  condenseStringMode,
-  settleOfflineStage0,
-  unlockParticle,
-  type OfflineSettlement,
-  type PurchaseResult,
-} from '../game/stage0'
-import { createSaveFile, decodeSave, encodeSave } from '../game/save'
-import { createInitialState } from '../game/types'
-import type { Decimals, GameState, ParticleId } from '../game/types'
-import { formatDecimal, formatDuration } from '../utils/bignum'
+import { computed, markRaw, ref } from 'vue'
+import { GAME_CONFIG } from '../config'
+import { GameEngine } from '../game/engine'
+import { DEFAULT_SAVE_KEY, type DeserializeResult } from '../game/save'
+import { SETTINGS_KEY, SaveController, type ImportOutcome } from '../game/saveController'
+import { buildSnapshot, type GameSnapshot } from '../game/snapshot'
+import { createBrowserSaveStorage } from '../storage/browserStorage'
+import { D } from '../utils/bigNumber'
 
-export interface OfflineSummary extends OfflineSettlement {
-  message: string
+/** 界面刷新频率：逻辑每帧推进，展示值 10Hz 刷新以降低渲染压力 */
+const PUBLISH_INTERVAL_MS = 100
+
+/** 开发者模式使用独立存档键与设置键，不影响正式模式 */
+const DEV_SAVE_KEY = `${DEFAULT_SAVE_KEY}.dev`
+const DEV_SETTINGS_KEY = `${SETTINGS_KEY}.dev`
+
+function detectDevMode(): boolean {
+  if (typeof window === 'undefined') return false
+  return new URLSearchParams(window.location.search).get('dev') === '1'
 }
 
-let autoSaveTimer: ReturnType<typeof setInterval> | null = null
+export const useGameStore = defineStore('game', () => {
+  const engine = markRaw(new GameEngine(GAME_CONFIG))
+  const devMode = detectDevMode()
 
-function offlineMessage(settlement: OfflineSettlement, decimals: Decimals): string {
-  if (settlement.clockRollback) return '检测到系统时间回拨，已重置离线计时'
-  const parts: string[] = [`离线 ${formatDuration(settlement.seconds)}`]
-  if (settlement.energyGained.gt(0)) {
-    parts.push(`获得 ${formatDecimal(settlement.energyGained, decimals)} Eₚ`)
+  const { storage, persistent } = createBrowserSaveStorage()
+  const storagePersistent = ref(persistent)
+
+  const saveController = new SaveController({
+    config: GAME_CONFIG,
+    engine,
+    storage,
+    saveKey: devMode ? DEV_SAVE_KEY : DEFAULT_SAVE_KEY,
+    settingsKey: devMode ? DEV_SETTINGS_KEY : SETTINGS_KEY,
+  })
+
+  const restoreOutcome = saveController.restore()
+
+  const loadError = ref<string | null>(
+    restoreOutcome.status === 'failed'
+      ? `存档读取失败：${restoreOutcome.message}（原存档已保留，自动保存已暂停，请确认如何处理）`
+      : null,
+  )
+  const autoSaveEnabled = ref(saveController.autoSaveEnabled)
+  const lastSavedAt = ref<number | null>(saveController.lastSavedAt)
+  const saveMessage = ref<string | null>(
+    storagePersistent.value ? null : '当前浏览器禁止本地存储：进度无法持久化，关闭或刷新页面后会丢失。',
+  )
+
+  const revision = ref(0)
+
+  let frameId: number | null = null
+  let lastFrameAt = 0
+  let lastPublishAt = 0
+  let lastStageId = engine.state.stageId
+
+  const snapshot = computed<GameSnapshot>(() => {
+    void revision.value
+    return buildSnapshot(engine, { dev: devMode })
+  })
+
+  function publish(): void {
+    revision.value += 1
   }
-  if (settlement.particleGained.gt(0)) {
-    parts.push(`每种已解锁粒子 +${formatDecimal(settlement.particleGained, decimals)}`)
+
+  function frame(now: number): void {
+    const dt = (now - lastFrameAt) / 1000
+    lastFrameAt = now
+    engine.tick(dt)
+
+    const stageChanged = engine.state.stageId !== lastStageId
+    if (stageChanged) {
+      lastStageId = engine.state.stageId
+      lastPublishAt = now
+      publish()
+    } else if (now - lastPublishAt >= PUBLISH_INTERVAL_MS) {
+      lastPublishAt = now
+      publish()
+    }
+
+    if (saveController.tickAutoSave()) {
+      lastSavedAt.value = saveController.lastSavedAt
+      // 自动保存恢复成功时清除此前的失败提示，避免误导
+      if (saveMessage.value?.startsWith('自动保存失败')) saveMessage.value = null
+    }
+    const autoSaveError = saveController.consumeAutoSaveError()
+    if (autoSaveError) saveMessage.value = autoSaveError
+
+    frameId = requestAnimationFrame(frame)
   }
-  if (settlement.completed) parts.push('再加热已完成')
-  return parts.join('，')
-}
 
-export const useGameStore = defineStore('game', {
-  state: () => ({
-    game: createInitialState() as GameState,
-    ready: false,
-    lastSavedAt: null as number | null,
-    offlineSummary: null as OfflineSummary | null,
-    notice: '',
-    loadError: '',
-  }),
-  getters: {
-    energyText(state): string {
-      return formatDecimal(state.game.energy, state.game.settings.decimals)
-    },
-    rateText(state): string {
-      return `${formatDecimal(energyPerSecond(state.game), state.game.settings.decimals)} Eₚ/秒`
-    },
-    lastSavedText(state): string {
-      return state.lastSavedAt === null
-        ? '尚未保存'
-        : new Date(state.lastSavedAt).toLocaleString('zh-CN')
-    },
-  },
-  actions: {
-    load() {
-      const raw = localStorage.getItem(SAVE_STORAGE_KEY)
-      if (raw === null) {
-        this.game = createInitialState()
-        this.notice = '未找到存档，已开始新游戏'
-      } else {
-        const result = decodeSave(raw)
-        if (result.ok) {
-          this.game = result.state
-          this.lastSavedAt = result.savedAt
-          this.notice = result.repaired ? '存档已修正并载入' : '存档已载入'
-        } else {
-          this.backupCorrupt(raw)
-          this.game = createInitialState()
-          this.loadError = result.error
-          this.notice = '存档损坏或版本不兼容，已保留错误文件并开始新游戏'
-        }
-      }
-      this.applyOffline()
-      this.ready = true
-      this.restartAutoSave()
-    },
-    applyOffline() {
-      const now = Date.now()
-      const settlement = settleOfflineStage0(this.game, now)
-      const completedOnLoad = finalizeStage0(this.game, now)
-      this.game.lastSaveAt = now
+  function start(): void {
+    if (frameId !== null) return
+    lastFrameAt = performance.now()
+    lastPublishAt = lastFrameAt
+    frameId = requestAnimationFrame(frame)
+  }
 
-      if (settlement.clockRollback) {
-        this.offlineSummary = { ...settlement, message: offlineMessage(settlement, this.game.settings.decimals) }
-      } else if (
-        completedOnLoad ||
-        (settlement.seconds >= 1 && (settlement.energyGained.gt(0) || settlement.particleGained.gt(0)))
-      ) {
-        const merged: OfflineSettlement = {
-          ...settlement,
-          completed: settlement.completed || completedOnLoad,
-        }
-        this.offlineSummary = {
-          ...merged,
-          message: offlineMessage(merged, this.game.settings.decimals),
-        }
-      }
-    },
-    tick(deltaMs: number) {
-      if (!this.ready || !Number.isFinite(deltaMs) || deltaMs <= 0) return
-      const events = advanceStage0(this.game, deltaMs / 1000, Date.now())
-      if (events.length > 0) this.notice = events[events.length - 1]
-    },
-    applyPurchase(result: PurchaseResult): boolean {
-      if (!result.ok) {
-        this.notice = result.error
-        return false
-      }
-      this.notice =
-        this.game.phase === 'complete' ? '18 种基本粒子已产生，再加热完成' : result.message
-      return true
-    },
-    buyGravity() {
-      this.applyPurchase(purchaseGravity(this.game))
-    },
-    buyExpansion() {
-      this.applyPurchase(purchaseExpansion(this.game))
-    },
-    buyCurvature() {
-      this.applyPurchase(purchaseCurvature(this.game))
-    },
-    buyStrongForce() {
-      this.applyPurchase(purchaseStrongForce(this.game))
-    },
-    buyInflation() {
-      this.applyPurchase(purchaseInflation(this.game))
-    },
-    condenseStringMode() {
-      this.applyPurchase(condenseStringMode(this.game))
-    },
-    unlockParticle(id: ParticleId) {
-      this.applyPurchase(unlockParticle(this.game, id, Date.now()))
-    },
-    fastForward(seconds: number) {
-      if (!this.ready || !Number.isFinite(seconds) || seconds <= 0) return
-      const now = Date.now()
-      let remaining = Math.min(seconds, 3600)
-      let lastEvent = ''
-      while (remaining > 0 && this.game.phase !== 'complete') {
-        const dt = Math.min(0.2, remaining)
-        const events = advanceStage0(this.game, dt, now)
-        if (events.length > 0) lastEvent = events[events.length - 1]
-        remaining -= dt
-      }
-      this.notice = lastEvent || `已快进 ${formatDuration(seconds)}`
-    },
-    save(options: { keepLastSaveAt?: boolean } = {}) {
-      const now = Date.now()
-      if (!options.keepLastSaveAt) this.game.lastSaveAt = now
-      localStorage.setItem(SAVE_STORAGE_KEY, encodeSave(createSaveFile(this.game, now)))
-      this.lastSavedAt = now
-    },
-    exportText(): string {
-      return encodeSave(createSaveFile(this.game, Date.now()))
-    },
-    importText(text: string): boolean {
-      const result = decodeSave(text)
-      if (!result.ok) {
-        this.loadError = result.error
-        this.notice = `导入失败：${result.error}`
-        return false
-      }
-      this.game = result.state
-      this.lastSavedAt = result.savedAt
-      this.loadError = ''
-      this.applyOffline()
-      this.save()
-      this.notice = result.repaired ? '存档导入成功（已修正部分字段）' : '存档导入成功'
-      this.restartAutoSave()
-      return true
-    },
-    setAutoSave(enabled: boolean) {
-      this.game.settings.autoSave = enabled
-      this.restartAutoSave()
-      this.save()
-    },
-    setDecimals(value: Decimals) {
-      this.game.settings.decimals = value
-      this.save()
-    },
-    hardReset() {
-      this.game = createInitialState()
-      this.offlineSummary = null
-      this.loadError = ''
-      this.notice = '已硬重置，进度回到 0A'
-      this.save()
-      this.restartAutoSave()
-    },
-    simulateOffline(seconds: number) {
-      if (autoSaveTimer !== null) {
-        clearInterval(autoSaveTimer)
-        autoSaveTimer = null
-      }
-      this.game.lastSaveAt = Date.now() - seconds * 1000
-      this.save({ keepLastSaveAt: true })
-      window.location.reload()
-    },
-    dismissOffline() {
-      this.offlineSummary = null
-    },
-    restartAutoSave() {
-      if (autoSaveTimer !== null) {
-        clearInterval(autoSaveTimer)
-        autoSaveTimer = null
-      }
-      if (this.game.settings.autoSave) {
-        autoSaveTimer = setInterval(() => this.save(), AUTO_SAVE_INTERVAL_MS)
-      }
-    },
-    backupCorrupt(raw: string) {
-      localStorage.setItem(`${SAVE_STORAGE_KEY}.corrupt.${Date.now()}`, raw)
-    },
-  },
+  function stop(): void {
+    if (frameId !== null) cancelAnimationFrame(frameId)
+    frameId = null
+  }
+
+  function excite(): void {
+    engine.exciteString()
+    publish()
+  }
+
+  function triggerExpansion(): void {
+    engine.triggerExpansion()
+    publish()
+  }
+
+  function generateStringMode(): void {
+    engine.generateStringMode()
+    publish()
+  }
+
+  function buy(upgradeId: string): void {
+    engine.buyUpgrade(upgradeId)
+    publish()
+  }
+
+  function toggleAutoSave(enabled: boolean): void {
+    saveController.setAutoSave(enabled)
+    autoSaveEnabled.value = enabled
+    saveMessage.value = enabled
+      ? '已开启自动保存（每 10 秒）'
+      : '已关闭自动保存：仅在手动保存时写入'
+  }
+
+  function saveNow(): void {
+    const outcome = saveController.saveNow()
+    if (outcome.ok) {
+      lastSavedAt.value = outcome.savedAt
+      saveMessage.value = devMode ? '已保存到开发者存档' : '已手动保存'
+      return
+    }
+    saveMessage.value = `保存失败：${outcome.message}`
+  }
+
+  function exportSaveJson(): string {
+    saveMessage.value = '已导出当前进度（不会覆盖本地存档）'
+    return saveController.exportJson()
+  }
+
+  /** 导出恢复失败时未能读取的原始存档文本，便于玩家覆盖前备份 */
+  function exportOriginalSaveText(): string | null {
+    const text = saveController.readOriginalSaveText()
+    saveMessage.value = text === null ? '未能读取原存档内容' : '已导出原存档内容'
+    return text
+  }
+
+  /** 玩家确认以当前进度覆盖无法恢复的原存档 */
+  function confirmOverwrite(): void {
+    const outcome = saveController.confirmOverwriteSave()
+    if (!outcome.ok) {
+      saveMessage.value = `保存失败：${outcome.message}`
+      return
+    }
+    loadError.value = null
+    lastSavedAt.value = outcome.savedAt
+    saveMessage.value = '已覆盖原存档并保存当前进度'
+  }
+
+  function checkImport(text: string): DeserializeResult {
+    const result = saveController.validateImport(text)
+    if (!result.ok) saveMessage.value = `导入失败：${result.message}`
+    return result
+  }
+
+  function importSave(text: string): ImportOutcome {
+    const outcome = saveController.importFromText(text)
+    if (!outcome.ok) {
+      saveMessage.value = `导入失败：${outcome.message}`
+      return outcome
+    }
+    publish()
+    loadError.value = null
+    lastSavedAt.value = saveController.lastSavedAt
+    saveMessage.value = outcome.persisted
+      ? '已导入并写入本地存档'
+      : '已导入；自动保存已关闭，尚未写入本地存档'
+    return outcome
+  }
+
+  function devInject(resourceId: string, amount: string): void {
+    if (!devMode) return
+    engine.injectResource(resourceId, D(amount))
+    publish()
+  }
+
+  function devSetStage(stageId: number): void {
+    if (!devMode) return
+    engine.setStage(stageId)
+    publish()
+  }
+
+  function devSetSpeed(multiplier: number): void {
+    if (!devMode) return
+    engine.setSpeedMultiplier(multiplier)
+    publish()
+  }
+
+  function devFastForward(seconds: number): void {
+    if (!devMode) return
+    engine.simulate(seconds)
+    publish()
+  }
+
+  function devDumpState(): void {
+    if (!devMode) return
+    // eslint-disable-next-line no-console
+    console.log('[dev] game state', {
+      stageId: engine.state.stageId,
+      resources: Object.fromEntries(
+        Object.entries(engine.state.resources).map(([id, value]) => [id, value.toString()]),
+      ),
+      upgradeLevels: engine.state.upgradeLevels,
+      stats: engine.state.stats,
+      universeTimePlanck: engine.state.universeTimePlanck.toString(),
+      cosmicScale: engine.state.cosmicScale.toString(),
+      expansionTriggered: engine.state.expansionTriggered,
+      speed: engine.getSpeedMultiplier(),
+    })
+  }
+
+  return {
+    devMode,
+    snapshot,
+    storagePersistent,
+    loadError,
+    autoSaveEnabled,
+    lastSavedAt,
+    saveMessage,
+    start,
+    stop,
+    excite,
+    triggerExpansion,
+    generateStringMode,
+    buy,
+    toggleAutoSave,
+    saveNow,
+    exportSaveJson,
+    exportOriginalSaveText,
+    confirmOverwrite,
+    checkImport,
+    importSave,
+    devInject,
+    devSetStage,
+    devSetSpeed,
+    devFastForward,
+    devDumpState,
+  }
 })

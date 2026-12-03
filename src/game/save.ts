@@ -1,281 +1,273 @@
-import { SAVE_VERSION } from '../config/game'
-import { Decimal } from '../utils/bignum'
-import type { Decimals, GameState, ParticleId, Phase, Settings } from './types'
-import { DECIMAL_OPTIONS, PARTICLE_IDS, PHASES, createParticleRecord, createUnlockedRecord } from './types'
+import type { GameConfig } from '../config'
+import { D, isDecimalText } from '../utils/bigNumber'
+import { createInitialState } from './initialState'
+import type { GameState, GameStats } from './types'
 
-export interface SerializedState {
-  energy: string
-  lastSaveAt: number
-  createdAt: number
-  settings: Settings
-  phase: Phase
-  stringModes: number
-  gravityUnlocked: boolean
-  compressionLevel: number
-  inflationLevel: number
-  particles: Record<ParticleId, string>
-  unlockedParticles: Record<ParticleId, boolean>
-  reheatProgress: string
-  stage0CompletedAt: number | null
+/** 存档结构版本号：结构变化时递增，并在 SAVE_MIGRATIONS 中补充迁移函数。 */
+export const SAVE_SCHEMA_VERSION = 2
+
+export const DEFAULT_SAVE_KEY = 'physics-game.save'
+
+/** 浏览器与 Node 均可实现的最小存储接口，存档系统不直接接触浏览器本地存储。 */
+export interface SaveStorage {
+  getItem(key: string): string | null
+  setItem(key: string, value: string): void
+  removeItem(key: string): void
 }
 
-export interface SaveFile {
-  version: number
-  savedAt: number
-  checksum: string
-  state: SerializedState
+export interface MemorySaveStorage extends SaveStorage {
+  readonly data: Record<string, string>
 }
 
-export type DecodeResult =
-  | { ok: true; state: GameState; savedAt: number; repaired: boolean }
-  | { ok: false; error: string }
-
-export function serializeState(state: GameState): SerializedState {
-  const particles = {} as Record<ParticleId, string>
-  const unlockedParticles = {} as Record<ParticleId, boolean>
-  for (const id of PARTICLE_IDS) {
-    particles[id] = state.particles[id].toString()
-    unlockedParticles[id] = state.unlockedParticles[id]
-  }
-
+/** 内存存储：用于测试，或在浏览器禁用本地存储时兜底。 */
+export function createMemoryStorage(initial: Record<string, string> = {}): MemorySaveStorage {
+  const data: Record<string, string> = { ...initial }
   return {
-    energy: state.energy.toString(),
-    lastSaveAt: state.lastSaveAt,
-    createdAt: state.createdAt,
-    settings: { autoSave: state.settings.autoSave, decimals: state.settings.decimals },
-    phase: state.phase,
-    stringModes: state.stringModes,
-    gravityUnlocked: state.gravityUnlocked,
-    compressionLevel: state.compressionLevel,
-    inflationLevel: state.inflationLevel,
-    particles,
-    unlockedParticles,
-    reheatProgress: state.reheatProgress.toString(),
-    stage0CompletedAt: state.stage0CompletedAt,
-  }
-}
-
-function statePayload(source: {
-  energy: unknown
-  lastSaveAt: unknown
-  createdAt: unknown
-  settings: unknown
-  phase: unknown
-  stringModes: unknown
-  gravityUnlocked: unknown
-  compressionLevel: unknown
-  inflationLevel: unknown
-  particles: unknown
-  unlockedParticles: unknown
-  reheatProgress: unknown
-  stage0CompletedAt: unknown
-}): string {
-  const settings = isRecord(source.settings) ? source.settings : {}
-  const particles = isRecord(source.particles) ? source.particles : {}
-  const unlocked = isRecord(source.unlockedParticles) ? source.unlockedParticles : {}
-  const particleValues: Record<string, unknown> = {}
-  const unlockedValues: Record<string, unknown> = {}
-  for (const id of PARTICLE_IDS) {
-    particleValues[id] = particles[id]
-    unlockedValues[id] = unlocked[id]
-  }
-  return JSON.stringify({
-    energy: source.energy,
-    lastSaveAt: source.lastSaveAt,
-    createdAt: source.createdAt,
-    settings: { autoSave: settings.autoSave, decimals: settings.decimals },
-    phase: source.phase,
-    stringModes: source.stringModes,
-    gravityUnlocked: source.gravityUnlocked,
-    compressionLevel: source.compressionLevel,
-    inflationLevel: source.inflationLevel,
-    particles: particleValues,
-    unlockedParticles: unlockedValues,
-    reheatProgress: source.reheatProgress,
-    stage0CompletedAt: source.stage0CompletedAt,
-  })
-}
-
-export function checksum(text: string): string {
-  let hash = 0x811c9dc5
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193)
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0')
-}
-
-export function createSaveFile(state: GameState, now: number = Date.now()): SaveFile {
-  const serialized = serializeState(state)
-  return {
-    version: SAVE_VERSION,
-    savedAt: now,
-    checksum: checksum(statePayload(serialized)),
-    state: serialized,
-  }
-}
-
-export function encodeSave(file: SaveFile): string {
-  return JSON.stringify(file)
-}
-
-function parseDecimal(value: unknown): Decimal | null {
-  if (typeof value !== 'string' || value.trim() === '') return null
-  const parsed = new Decimal(value)
-  return parsed.isFinite() ? parsed : null
-}
-
-function clampInt(value: unknown, min: number, max: number, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback
-  return Math.min(max, Math.max(min, Math.floor(value)))
-}
-
-export function decodeSave(text: string, now: number = Date.now()): DecodeResult {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return { ok: false, error: '存档不是合法 JSON' }
-  }
-  if (!isRecord(parsed)) return { ok: false, error: '存档结构无效' }
-  if (parsed.version !== SAVE_VERSION) {
-    return { ok: false, error: `存档版本不兼容（${String(parsed.version)}，当前 ${SAVE_VERSION}）` }
-  }
-  if (!isRecord(parsed.state)) return { ok: false, error: '存档缺少 state' }
-  const raw = parsed.state
-
-  if (typeof raw.energy !== 'string') return { ok: false, error: '能量字段无效' }
-  let energy = new Decimal(raw.energy)
-  if (!energy.isFinite() || energy.lt(0)) return { ok: false, error: '能量数值无效' }
-
-  if (typeof raw.lastSaveAt !== 'number' || !Number.isFinite(raw.lastSaveAt) || raw.lastSaveAt <= 0) {
-    return { ok: false, error: '保存时间无效' }
-  }
-
-  if (
-    typeof parsed.checksum !== 'string' ||
-    parsed.checksum !==
-      checksum(
-        statePayload({
-          energy: raw.energy,
-          lastSaveAt: raw.lastSaveAt,
-          createdAt: raw.createdAt,
-          settings: raw.settings,
-          phase: raw.phase,
-          stringModes: raw.stringModes,
-          gravityUnlocked: raw.gravityUnlocked,
-          compressionLevel: raw.compressionLevel,
-          inflationLevel: raw.inflationLevel,
-          particles: raw.particles,
-          unlockedParticles: raw.unlockedParticles,
-          reheatProgress: raw.reheatProgress,
-          stage0CompletedAt: raw.stage0CompletedAt,
-        }),
-      )
-  ) {
-    return { ok: false, error: '存档校验和不匹配，文件可能被修改或损坏' }
-  }
-
-  let repaired = false
-  const mark = <T>(value: T): T => {
-    repaired = true
-    return value
-  }
-
-  const rawSettings = isRecord(raw.settings) ? raw.settings : {}
-  const autoSave = typeof rawSettings.autoSave === 'boolean' ? rawSettings.autoSave : mark(true)
-  const decimals: Decimals = DECIMAL_OPTIONS.includes(rawSettings.decimals as Decimals)
-    ? (rawSettings.decimals as Decimals)
-    : mark(2)
-
-  const phase: Phase = PHASES.includes(raw.phase as Phase) ? (raw.phase as Phase) : mark('0A')
-
-  let gravityUnlocked = raw.gravityUnlocked === true
-  let compressionLevel = clampInt(raw.compressionLevel, 0, 8, 0)
-  let inflationLevel = clampInt(raw.inflationLevel, 0, 1, 0)
-  let stringModes = clampInt(raw.stringModes, 0, 18, 0)
-  let reheat = parseDecimal(raw.reheatProgress) ?? mark(new Decimal(0))
-  if (reheat.lt(0)) reheat = mark(new Decimal(0))
-  if (reheat.gt(1)) reheat = mark(new Decimal(1))
-
-  const rawParticles = isRecord(raw.particles) ? raw.particles : {}
-  const rawUnlocked = isRecord(raw.unlockedParticles) ? raw.unlockedParticles : {}
-  const particles = createParticleRecord()
-  const unlockedParticles = createUnlockedRecord()
-  for (const id of PARTICLE_IDS) {
-    const value = parseDecimal(rawParticles[id])
-    if (!value || value.lt(0)) {
-      particles[id] = new Decimal(0)
-      repaired = true
-    } else {
-      particles[id] = value
-    }
-    unlockedParticles[id] = rawUnlocked[id] === true
-    if (unlockedParticles[id] && particles[id].lt(1000)) {
-      particles[id] = mark(new Decimal(1000))
-    }
-  }
-
-  let unlocked = 0
-  for (const id of PARTICLE_IDS) if (unlockedParticles[id]) unlocked += 1
-  if (stringModes + unlocked > 18) {
-    stringModes = mark(Math.max(0, 18 - unlocked))
-  }
-
-  if (phase !== '0A' && !gravityUnlocked) {
-    gravityUnlocked = mark(true)
-  }
-  if (phase !== '0A' && phase !== '0B' && compressionLevel < 8) {
-    compressionLevel = mark(8)
-  }
-  if (phase === '0D' && reheat.lt(1)) {
-    reheat = mark(new Decimal(1))
-  }
-  let stage0CompletedAt: number | null =
-    typeof raw.stage0CompletedAt === 'number' &&
-    Number.isFinite(raw.stage0CompletedAt) &&
-    raw.stage0CompletedAt > 0
-      ? raw.stage0CompletedAt
-      : null
-  if (phase === 'complete' && stage0CompletedAt === null) {
-    stage0CompletedAt = mark(raw.lastSaveAt)
-  }
-  if (phase !== 'complete' && stage0CompletedAt !== null) {
-    stage0CompletedAt = mark(null)
-  }
-  if (phase === 'complete' && !energy.eq(0)) {
-    energy = mark(new Decimal(0))
-  }
-
-  const createdAt =
-    typeof raw.createdAt === 'number' && Number.isFinite(raw.createdAt) && raw.createdAt > 0
-      ? raw.createdAt
-      : mark(raw.lastSaveAt)
-  const savedAt =
-    typeof parsed.savedAt === 'number' && Number.isFinite(parsed.savedAt) ? parsed.savedAt : now
-
-  return {
-    ok: true,
-    savedAt,
-    repaired,
-    state: {
-      phase,
-      energy,
-      stringModes,
-      gravityUnlocked,
-      compressionLevel,
-      inflationLevel,
-      particles,
-      unlockedParticles,
-      reheatProgress: reheat,
-      stage0CompletedAt,
-      lastSaveAt: raw.lastSaveAt,
-      createdAt,
-      settings: { autoSave, decimals },
+    data,
+    getItem: (key) => (key in data ? data[key] : null),
+    setItem: (key, value) => {
+      data[key] = value
+    },
+    removeItem: (key) => {
+      delete data[key]
     },
   }
 }
 
+export interface SavedGame {
+  version: number
+  savedAt: number
+  stageId: number
+  resources: Record<string, string>
+  upgradeLevels: Record<string, number>
+  stats: GameStats
+  universeTimePlanck?: string
+  cosmicScale?: string
+  expansionTriggered?: boolean
+}
+
+export type SaveErrorCode = 'malformed' | 'invalid' | 'version-incompatible' | 'storage'
+
+export type DeserializeResult =
+  | { ok: true; savedAt: number; state: GameState }
+  | { ok: false; code: SaveErrorCode; message: string }
+
+export type MigrationResult =
+  | { ok: true; data: Record<string, unknown>; version: number }
+  | { ok: false; code: SaveErrorCode; message: string }
+
+/**
+ * 版本迁移函数：输入旧版本原始对象，返回版本号 +1 的对象。
+ * 首版没有历史版本，迁移表为空；后续调整存档结构时在此登记。
+ */
+export type SaveMigration = (raw: Record<string, unknown>) => Record<string, unknown>
+
+export const SAVE_MIGRATIONS: Record<number, SaveMigration> = {
+  1: (raw) => {
+    const data: Record<string, unknown> = { ...raw, version: 2 }
+    if (!('universeTimePlanck' in data)) data.universeTimePlanck = '0'
+    if (!('cosmicScale' in data)) data.cosmicScale = '1'
+    if (!('expansionTriggered' in data)) data.expansionTriggered = (data.stageId as number) >= 1
+    // 旧存档的 particles 资源映射为 stringModes
+    const resources = data.resources as Record<string, string> | undefined
+    if (resources && 'particles' in resources && !('stringModes' in resources)) {
+      resources.stringModes = resources.particles
+      delete resources.particles
+    }
+    return data
+  },
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function invalid(message: string): DeserializeResult {
+  return { ok: false, code: 'invalid', message }
+}
+
+export function serializeGameState(state: GameState, savedAt: number): SavedGame {
+  const resources: Record<string, string> = {}
+  for (const [id, value] of Object.entries(state.resources)) {
+    resources[id] = value.toString()
+  }
+  return {
+    version: SAVE_SCHEMA_VERSION,
+    savedAt,
+    stageId: state.stageId,
+    resources,
+    upgradeLevels: { ...state.upgradeLevels },
+    stats: { ...state.stats },
+    universeTimePlanck: state.universeTimePlanck.toString(),
+    cosmicScale: state.cosmicScale.toString(),
+    expansionTriggered: state.expansionTriggered,
+  }
+}
+
+export function serializeSaveJson(state: GameState, savedAt: number): string {
+  return JSON.stringify(serializeGameState(state, savedAt), null, 2)
+}
+
+/** 校验并执行版本迁移；targetVersion 便于测试迁移链，正常调用使用当前版本。 */
+export function migrateSaveData(raw: unknown, targetVersion = SAVE_SCHEMA_VERSION): MigrationResult {
+  if (!isRecord(raw)) return { ok: false, code: 'invalid', message: '存档格式不是对象' }
+
+  const rawVersion = raw.version
+  if (typeof rawVersion !== 'number' || !Number.isInteger(rawVersion) || rawVersion < 1) {
+    return { ok: false, code: 'invalid', message: '存档版本号无效' }
+  }
+  if (rawVersion > targetVersion) {
+    return {
+      ok: false,
+      code: 'version-incompatible',
+      message: `存档版本 ${rawVersion} 高于当前支持的版本 ${targetVersion}`,
+    }
+  }
+
+  let data = raw
+  let version = rawVersion
+  while (version < targetVersion) {
+    const migration = SAVE_MIGRATIONS[version]
+    if (!migration) {
+      return { ok: false, code: 'invalid', message: `缺少从版本 ${version} 升级的迁移函数` }
+    }
+    try {
+      data = migration(data)
+    } catch {
+      return { ok: false, code: 'invalid', message: `版本 ${version} 的迁移执行失败` }
+    }
+    if (!isRecord(data)) return { ok: false, code: 'invalid', message: '迁移后的存档格式无效' }
+    const nextVersion = data.version
+    if (
+      typeof nextVersion !== 'number' ||
+      !Number.isInteger(nextVersion) ||
+      nextVersion <= version
+    ) {
+      return { ok: false, code: 'invalid', message: '迁移函数未正确更新版本号' }
+    }
+    version = nextVersion
+  }
+  if (version !== targetVersion) {
+    return {
+      ok: false,
+      code: 'version-incompatible',
+      message: `存档版本 ${version} 高于当前支持的版本 ${targetVersion}`,
+    }
+  }
+
+  return { ok: true, data, version }
+}
+
+/** 校验并迁移原始存档对象；任何校验失败都不会改动传入数据。 */
+export function deserializeSave(raw: unknown, config: GameConfig): DeserializeResult {
+  const migration = migrateSaveData(raw)
+  if (!migration.ok) return migration
+  const data = migration.data
+
+  const savedAt = data.savedAt
+  if (typeof savedAt !== 'number' || !Number.isFinite(savedAt) || savedAt < 0) {
+    return invalid('保存时间戳无效')
+  }
+
+  const stageId = data.stageId
+  if (
+    typeof stageId !== 'number' ||
+    !Number.isInteger(stageId) ||
+    !config.stages.some((stage) => stage.id === stageId)
+  ) {
+    return invalid('阶段 ID 无效')
+  }
+
+  const rawResources = data.resources
+  if (!isRecord(rawResources)) return invalid('资源数据缺失或格式错误')
+  const state = createInitialState(config)
+
+  for (const [resourceId, rawAmount] of Object.entries(rawResources)) {
+    if (!(resourceId in state.resources)) return invalid(`未知资源：${resourceId}`)
+    if (typeof rawAmount !== 'string' || !isDecimalText(rawAmount)) {
+      return invalid(`资源 ${resourceId} 的数量格式无效`)
+    }
+    const amount = D(rawAmount)
+    if (amount.isNan() || !amount.isFinite() || amount.lt(0)) {
+      return invalid(`资源 ${resourceId} 的数量非法`)
+    }
+    state.resources[resourceId] = amount
+  }
+  state.stageId = stageId
+
+  const rawLevels = data.upgradeLevels
+  if (rawLevels !== undefined) {
+    if (!isRecord(rawLevels)) return invalid('升级等级数据格式错误')
+    const upgradeById = new Map(config.upgrades.map((upgrade) => [upgrade.id, upgrade]))
+    for (const [upgradeId, rawLevel] of Object.entries(rawLevels)) {
+      const upgrade = upgradeById.get(upgradeId)
+      if (!upgrade) return invalid(`未知升级：${upgradeId}`)
+      if (
+        typeof rawLevel !== 'number' ||
+        !Number.isInteger(rawLevel) ||
+        rawLevel < 0 ||
+        rawLevel > upgrade.maxLevel
+      ) {
+        return invalid(`升级 ${upgradeId} 的等级非法`)
+      }
+      state.upgradeLevels[upgradeId] = rawLevel
+    }
+  }
+
+  const rawStats = data.stats
+  if (rawStats !== undefined) {
+    if (!isRecord(rawStats)) return invalid('统计数据格式错误')
+    const { playTimeSeconds, manualExcitations } = rawStats
+    if (playTimeSeconds !== undefined) {
+      if (
+        typeof playTimeSeconds !== 'number' ||
+        !Number.isFinite(playTimeSeconds) ||
+        playTimeSeconds < 0
+      ) {
+        return invalid('游玩时间非法')
+      }
+      state.stats.playTimeSeconds = playTimeSeconds
+    }
+    if (manualExcitations !== undefined) {
+      if (
+        typeof manualExcitations !== 'number' ||
+        !Number.isInteger(manualExcitations) ||
+        manualExcitations < 0
+      ) {
+        return invalid('手动激发次数非法')
+      }
+      state.stats.manualExcitations = manualExcitations
+    }
+  }
+
+  // 第0阶段新增字段（v2），缺失时使用默认值
+  if (typeof data.universeTimePlanck === 'string' && isDecimalText(data.universeTimePlanck)) {
+    const val = D(data.universeTimePlanck)
+    if (val.isFinite() && val.gte(0)) state.universeTimePlanck = val
+  }
+  if (typeof data.cosmicScale === 'string' && isDecimalText(data.cosmicScale)) {
+    const val = D(data.cosmicScale)
+    if (val.isFinite() && val.gte(0)) state.cosmicScale = val
+  }
+  if (typeof data.expansionTriggered === 'boolean') {
+    state.expansionTriggered = data.expansionTriggered
+  } else {
+    state.expansionTriggered = stageId >= 1
+  }
+
+  return { ok: true, savedAt, state }
+}
+
+/** 解析 JSON 文本并校验；文本损坏返回 malformed，内容非法返回 invalid。 */
+export function parseSaveJson(text: string, config: GameConfig): DeserializeResult {
+  if (typeof text !== 'string' || text.trim() === '') {
+    return { ok: false, code: 'malformed', message: '存档内容为空' }
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    return { ok: false, code: 'malformed', message: '存档不是有效的 JSON' }
+  }
+  return deserializeSave(parsed, config)
 }
