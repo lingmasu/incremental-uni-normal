@@ -352,7 +352,6 @@ export function deserializeSave(raw: unknown, config: GameConfig): DeserializeRe
     if (typeof value !== 'boolean') return invalid(`粒子 ${key} 的解锁状态非法`)
   }
 
-  const batch = D(config.phase0.particleUnlockBatch)
   for (const particle of config.particles) {
     const rawAmount = rawParticles[particle.id]
     let amount = D(0)
@@ -366,7 +365,6 @@ export function deserializeSave(raw: unknown, config: GameConfig): DeserializeRe
       }
     }
     const unlocked = rawUnlocked[particle.id] === true
-    if (unlocked && amount.lt(batch)) amount = batch
     state.particles[particle.id] = amount
     state.unlockedParticles[particle.id] = unlocked
   }

@@ -94,6 +94,7 @@ describe('界面快照', () => {
     engine.injectResource('energy', '1e11')
     engine.injectResource('stringModes', 1)
     engine.unlockParticle('darkMatter')
+    engine.state.particles.darkMatter = D(1000)
 
     const snapshot = buildSnapshot(engine, { dev: false })
     const g1 = snapshot.particleGroups.find((group) => group.id === 'G1')
@@ -108,6 +109,7 @@ describe('界面快照', () => {
     expect(snapshot.universe.unlockedCount).toBe(1)
     expect(snapshot.universe.currentGroupName).toContain('G2')
     expect(snapshot.universe.darkMatterCount).toBe('1,000')
+    expect(snapshot.universe.stringModeCost).toBe('1.1e11')
     expect(snapshot.upgrades).toHaveLength(0)
   })
 

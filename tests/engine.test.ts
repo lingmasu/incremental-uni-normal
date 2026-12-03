@@ -165,7 +165,7 @@ describe('弦模', () => {
   it('强核力后开放，手动凝聚每次 1 个，累计上限 18 个', () => {
     const engine = createTestEngine()
     engine.setPhase('0C')
-    engine.injectResource('energy', '2e12')
+    engine.injectResource('energy', '1e14')
 
     for (let i = 0; i < 18; i += 1) {
       expect(engine.condenseStringMode()).toBe(true)
@@ -179,7 +179,7 @@ describe('弦模', () => {
   it('已消耗的弦模不会腾出新的获取额度', () => {
     const engine = createTestEngine()
     engine.setPhase('0C')
-    engine.injectResource('energy', '2e12')
+    engine.injectResource('energy', '1e14')
     for (let i = 0; i < 18; i += 1) engine.condenseStringMode()
 
     engine.setPhase('0D')
@@ -188,6 +188,18 @@ describe('弦模', () => {
     expect(engine.state.stringModes).toBe(17)
     expect(engine.getStringModesRemaining()).toBe(0)
     expect(engine.condenseStringMode()).toBe(false)
+  })
+
+  it('弦模价格随累计获取数量增长', () => {
+    const engine = createTestEngine()
+    engine.setPhase('0C')
+    engine.injectResource('energy', '1e14')
+
+    expect(engine.getStringModeCost().div('1e11').toNumber()).toBeCloseTo(1, 10)
+    expect(engine.condenseStringMode()).toBe(true)
+    expect(engine.getStringModeCost().div('1e11').toNumber()).toBeCloseTo(1.1, 10)
+    expect(engine.condenseStringMode()).toBe(true)
+    expect(engine.getStringModeCost().div('1e11').toNumber()).toBeCloseTo(1.21, 10)
   })
 
   it('没有强核力时不能凝聚弦模', () => {
@@ -214,12 +226,12 @@ describe('0D：粒子分组解锁与自动产生', () => {
     expect(engine.unlockParticle('up')).toBe(false)
 
     expect(engine.unlockParticle('darkMatter')).toBe(true)
-    expect(engine.state.particles.darkMatter.eq(1000)).toBe(true)
+    expect(engine.state.particles.darkMatter.eq(0)).toBe(true)
     expect(engine.getCurrentGroup()?.id).toBe('G2')
     expect(engine.getParticleUnlockState('up').canUnlock).toBe(true)
   })
 
-  it('解锁消耗粒子价格与 1 弦模，并立即获得 1,000 个', () => {
+  it('解锁消耗粒子价格与 1 弦模，但不直接增加库存', () => {
     const engine = enter0D()
     engine.injectResource('energy', '1e12')
     engine.injectResource('stringModes', 2)
@@ -227,7 +239,7 @@ describe('0D：粒子分组解锁与自动产生', () => {
     expect(engine.unlockParticle('darkMatter')).toBe(true)
     expect(engine.state.energy.eq('9e11')).toBe(true)
     expect(engine.state.stringModes).toBe(1)
-    expect(engine.state.particles.darkMatter.eq(1000)).toBe(true)
+    expect(engine.state.particles.darkMatter.eq(0)).toBe(true)
     expect(engine.state.unlockedParticles.darkMatter).toBe(true)
   })
 
@@ -249,9 +261,9 @@ describe('0D：粒子分组解锁与自动产生', () => {
     engine.injectResource('stringModes', 1)
     engine.unlockParticle('darkMatter')
 
-    expect(engine.getParticleAutoProductionRate().eq(51)).toBe(true)
+    expect(engine.getParticleAutoProductionRate().eq(50)).toBe(true)
     engine.simulate(20)
-    expect(engine.state.particles.darkMatter.toNumber()).toBeGreaterThan(2000)
+    expect(engine.state.particles.darkMatter.toNumber()).toBeGreaterThan(1000)
     expect(engine.state.phase).toBe('0D')
   })
 
@@ -266,6 +278,7 @@ describe('0D：粒子分组解锁与自动产生', () => {
       }
     }
 
+    engine.simulate(20)
     expect(engine.state.phase).toBe('complete')
     expect(engine.state.energy.eq(0)).toBe(true)
     expect(engine.state.stats.phase0CompletedAtSeconds).not.toBeNull()

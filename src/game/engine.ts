@@ -22,6 +22,7 @@ import {
   getPhaseProgress,
   getReheatProgressNumber,
   getStringModesRemaining,
+  getStringModeCost,
   getTimeFlow,
   getTotalParticleCount,
   getUniverseTimeSeconds,
@@ -109,6 +110,10 @@ export class GameEngine {
 
   getStringModesRemaining(): number {
     return getStringModesRemaining(this.state, this.config)
+  }
+
+  getStringModeCost(): Decimal {
+    return getStringModeCost(this.state, this.config)
   }
 
   getTotalParticleCount(): Decimal {
@@ -313,13 +318,13 @@ export class GameEngine {
     return (
       (this.state.phase === '0C' || this.state.phase === '0D') &&
       this.getStringModesRemaining() > 0 &&
-      this.state.energy.gte(this.config.phase0.stringModeCost)
+      this.state.energy.gte(this.getStringModeCost())
     )
   }
 
   condenseStringMode(): boolean {
     if (!this.canCondenseStringMode()) return false
-    this.state.energy = this.state.energy.sub(this.config.phase0.stringModeCost)
+    this.state.energy = this.state.energy.sub(this.getStringModeCost())
     this.state.stringModes += 1
     return true
   }
@@ -338,10 +343,7 @@ export class GameEngine {
     this.state.energy = this.state.energy.sub(availability.cost)
     this.state.stringModes -= 1
     this.state.unlockedParticles[particleId] = true
-    this.state.particles[particleId] = add(
-      this.state.particles[particleId] ?? dZero(),
-      this.config.phase0.particleUnlockBatch,
-    )
+    // 首次解锁只开放自动产生，不直接赠送粒子；库存从 0 开始累积
     this.recordGroupCompletion(particle.group)
     this.checkPhase0Completion()
     return true

@@ -205,7 +205,7 @@ function buildEventHint(engine: GameEngine): string | null {
         ? '再加热进度开始；购买空间暴胀可加快进度。'
         : '空间暴胀中，宇宙尺度正在扩大。'
     case '0D':
-      return '按 G1→G5 依次解锁；每种消耗 1 弦模并立即获得 1,000 个。'
+      return '按 G1→G5 依次解锁；每种消耗 1 弦模，解锁后从 0 开始自动产生。'
     case 'complete':
       return '18 种基本粒子已产生，再加热自动完成。粒子库存已保存，等待第 1 阶段。'
   }
@@ -264,7 +264,7 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
       id: 'stringModes',
       name: '弦模',
       symbol: 'S',
-      description: '只能手动凝聚，用于首次解锁基本粒子；累计上限 18 个。',
+      description: '只能手动凝聚，用于首次解锁基本粒子；每次凝聚后价格上涨，累计上限 18 个。',
       amount: String(state.stringModes),
       perSecond: strongForceUnlocked ? '手动凝聚' : '未开放',
       detail: strongForceUnlocked
@@ -492,7 +492,7 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
       canCondenseStringMode: engine.canCondenseStringMode(),
       stringModesRemaining: engine.getStringModesRemaining(),
       expansionCost: f(config.phase0.expansionCost),
-      stringModeCost: f(config.phase0.stringModeCost),
+      stringModeCost: f(engine.getStringModeCost()),
       currentGroupName: currentGroup?.name ?? null,
       eventHint: buildEventHint(engine),
     },

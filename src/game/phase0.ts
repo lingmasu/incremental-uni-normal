@@ -84,6 +84,14 @@ export function getStringModesRemaining(state: GameState, config: GameConfig): n
   )
 }
 
+/** 当前弦模价格：基础价格 × 增长倍率^(已获取数量)，已获取数量含当前持有与已消耗 */
+export function getStringModeCost(state: GameState, config: GameConfig): Decimal {
+  const acquired = state.stringModes + getUnlockedParticleCount(state, config)
+  return D(config.phase0.stringModeCost).mul(
+    pow(config.phase0.stringModeCostGrowth, acquired),
+  )
+}
+
 export function isGroupCompleted(
   state: GameState,
   group: ParticleGroupDef,

@@ -76,10 +76,13 @@ export interface Phase0Config {
   inflationMaxLevel: number
   /** 空间暴胀对时间流速的乘数 */
   inflationFlowMultiplier: number
+  /** 弦模基础价格；实际价格按已获取数量增长 */
   stringModeCost: string
+  /** 每多获取 1 个弦模，价格乘以该倍率 */
+  stringModeCostGrowth: number
   /** 弦模累计上限（17 种标准模型粒子 + 暗物质） */
   stringModeCap: number
-  /** 每种粒子首次解锁获得的批次大小 */
+  /** 完成判定与自动产生使用的批次大小（1 批 = 1,000 个，解锁时不直接赠送） */
   particleUnlockBatch: string
   /** 粒子自动产生速率 = 能量产量 ÷ divisor × 批次大小 */
   particleAutoProductionDivisor: string

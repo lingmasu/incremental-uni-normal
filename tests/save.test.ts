@@ -138,7 +138,7 @@ describe('存档序列化与校验', () => {
     expect(loaded.state.stringModes).toBe(7)
   })
 
-  it('载入修正：补足批次、截断等级、补结算完成', () => {
+  it('载入修正：保留库存、截断等级、补结算完成', () => {
     const base = serializeGameState(createTestEngine().state, T0)
     const raw = {
       ...base,
@@ -157,7 +157,7 @@ describe('存档序列化与校验', () => {
     if (!loaded.ok) return
     expect(loaded.state.compressionLevel).toBe(8)
     expect(loaded.state.reheatProgress.eq(1)).toBe(true)
-    expect(loaded.state.particles.darkMatter.eq(1000)).toBe(true)
+    expect(loaded.state.particles.darkMatter.eq(500)).toBe(true)
     expect(loaded.state.settings.decimals).toBe(2)
     expect(loaded.state.stringModes).toBe(17)
   })

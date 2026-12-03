@@ -125,6 +125,9 @@ export function validateConfig(config: GameConfig): string[] {
     errors.push('强核力所需时空曲率等级不能超过时空曲率最大等级')
   }
   if (p0.inflationFlowMultiplier < 1) errors.push('空间暴胀流速倍率必须 >= 1')
+  if (!Number.isFinite(p0.stringModeCostGrowth) || p0.stringModeCostGrowth <= 1) {
+    errors.push('弦模价格增长倍率必须 > 1')
+  }
   if (p0.darkMatterBonusPerUnit < 0 || p0.darkMatterBonusPerUnit > 1) {
     errors.push('暗物质单位加成必须在 0～1 之间')
   }

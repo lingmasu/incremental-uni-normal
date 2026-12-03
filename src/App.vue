@@ -324,39 +324,6 @@ function handleHardReset(): void {
                     <dd>{{ snapshot.universe.scaleDisplay }}</dd>
                   </div>
                   <div>
-                    <dt>{{ snapshot.stage.phase === '0D' ? '再加热产能' : '能量产量' }}</dt>
-                    <dd>+{{ snapshot.universe.energyPerSecond }} Eₚ/秒</dd>
-                  </div>
-                  <div v-if="snapshot.universe.energyPerPlanck">
-                    <dt>每 tₚ 产量</dt>
-                    <dd>{{ snapshot.universe.energyPerPlanck }} Eₚ/tₚ</dd>
-                  </div>
-                  <div v-if="snapshot.universe.strongForceUnlocked">
-                    <dt>暗物质</dt>
-                    <dd>
-                      {{ snapshot.universe.darkMatterCount }} · {{ snapshot.universe.darkMatterBonus }}
-                    </dd>
-                  </div>
-                  <div v-if="snapshot.universe.strongForceUnlocked">
-                    <dt>弦模剩余额度</dt>
-                    <dd>{{ snapshot.universe.stringModesRemaining }} / 18</dd>
-                  </div>
-                  <div>
-                    <dt>已点亮理论</dt>
-                    <dd>
-                      引力{{ snapshot.universe.gravityUnlocked ? '✓' : '—' }} · 强核力{{
-                        snapshot.universe.strongForceUnlocked ? '✓' : '—'
-                      }}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>基本粒子摘要</dt>
-                    <dd>
-                      {{ snapshot.universe.unlockedCount }} / 18 种 ·
-                      {{ snapshot.universe.totalParticles }} 个
-                    </dd>
-                  </div>
-                  <div>
                     <dt>游玩时间</dt>
                     <dd>{{ snapshot.meta.playTime }}</dd>
                   </div>
@@ -365,9 +332,6 @@ function handleHardReset(): void {
                     <dd>{{ snapshot.meta.speed }}</dd>
                   </div>
                 </dl>
-                <p v-if="snapshot.universe.eventHint" class="event-hint">
-                  {{ snapshot.universe.eventHint }}
-                </p>
               </section>
             </aside>
           </div>
@@ -599,16 +563,6 @@ function handleHardReset(): void {
 .status-card {
   position: sticky;
   top: 1.25rem;
-}
-
-.event-hint {
-  margin: 0.8rem 0 0;
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius-sm);
-  background: rgba(87, 214, 162, 0.1);
-  border: 1px solid rgba(87, 214, 162, 0.3);
-  color: var(--ok);
-  font-size: 0.82rem;
 }
 
 @media (max-width: 900px) {
