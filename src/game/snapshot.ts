@@ -274,7 +274,10 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
   ]
 
   const upgrades: UpgradeSnapshot[] = []
-  if (state.phase === '0B') {
+  if (
+    state.gravityUnlocked &&
+    (state.phase === '0A' || state.phase === '0B')
+  ) {
     const cost = engine.getCurvatureCost()
     const maxed = engine.isUpgradeMaxed('curvature')
     upgrades.push({

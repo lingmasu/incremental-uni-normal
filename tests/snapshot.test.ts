@@ -42,6 +42,19 @@ describe('界面快照', () => {
     expect(snapshot.dev).toBe(false)
   })
 
+  it('购买引力后立即显示时空曲率升级，但 0A 阶段不可购买', () => {
+    const engine = createTestEngine()
+    engine.injectResource('energy', 10)
+    engine.buyUpgrade('gravity')
+
+    const snapshot = buildSnapshot(engine, { dev: false })
+    const curvature = snapshot.upgrades.find((upgrade) => upgrade.id === 'curvature')
+    expect(curvature?.unlocked).toBe(false)
+    expect(curvature?.canBuy).toBe(false)
+    expect(curvature?.reason).toBe('进入 0B 后可购买')
+    expect(snapshot.stage.phase).toBe('0A')
+  })
+
   it('购买引力并进入 0B 后显示时空曲率升级', () => {
     const engine = createTestEngine()
     engine.injectResource('energy', 55)
