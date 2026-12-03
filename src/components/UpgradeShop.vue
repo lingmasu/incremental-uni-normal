@@ -13,7 +13,7 @@ withDefaults(
 const emit = defineEmits<{ (event: 'buy', upgradeId: string): void }>()
 
 function buttonLabel(upgrade: UpgradeSnapshot): string {
-  if (upgrade.maxed) return '已满级'
+  if (upgrade.maxed) return upgrade.id === 'inflation' ? '已购买' : '已满级'
   if (!upgrade.unlocked) return '未开放'
   return '购买'
 }

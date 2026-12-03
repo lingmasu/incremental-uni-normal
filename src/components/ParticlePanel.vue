@@ -134,83 +134,71 @@ function groupStateText(group: ParticleGroupSnapshot): string {
         </template>
       </p>
 
-      <div v-if="darkMatter" class="extra-row">
-        <div class="extra-label">
-          <span class="extra-kicker">额外</span>
-          <strong>暗物质</strong>
-          <span class="muted">不属于标准模型，但沿用 G1 分组</span>
-        </div>
-        <div class="extra-tile">
-          <ParticleTile
-            :particle="darkMatter"
-            :group-id="groupByParticle.get(darkMatter.id) ?? 'G1'"
-            category="dark"
-            @unlock="emit('unlock', $event)"
-          />
-        </div>
-      </div>
-
       <div class="sm-board">
-        <div class="sm-main">
-          <div class="sm-col-heads">
-            <span class="sm-row-spacer"></span>
-            <span>I</span>
-            <span>II</span>
-            <span>III</span>
-          </div>
-
-          <div class="sm-row">
-            <span class="sm-row-label">夸克</span>
-            <div class="sm-tiles">
-              <ParticleTile
-                v-for="particle in quarks"
-                :key="particle.id"
-                :particle="particle"
-                :group-id="groupByParticle.get(particle.id) ?? ''"
-                category="quark"
-                @unlock="emit('unlock', $event)"
-              />
-            </div>
-          </div>
-
-          <div class="sm-row">
-            <span class="sm-row-label">轻子</span>
-            <div class="sm-tiles">
-              <ParticleTile
-                v-for="particle in leptons"
-                :key="particle.id"
-                :particle="particle"
-                :group-id="groupByParticle.get(particle.id) ?? ''"
-                category="lepton"
-                @unlock="emit('unlock', $event)"
-              />
-            </div>
-          </div>
+        <div class="sm-col-heads">
+          <span>I</span>
+          <span>II</span>
+          <span>III</span>
         </div>
 
-        <div class="sm-side sm-gauge">
-          <div class="sm-side-head">规范玻色子</div>
-          <div class="sm-side-tiles">
-            <ParticleTile
-              v-for="particle in gaugeBosons"
-              :key="particle.id"
-              :particle="particle"
-              :group-id="groupByParticle.get(particle.id) ?? ''"
-              category="gauge"
-              @unlock="emit('unlock', $event)"
-            />
-          </div>
-        </div>
+        <div class="sm-row-label label-quark">夸克</div>
+        <ParticleTile
+          v-for="(particle, index) in quarks"
+          :key="particle.id"
+          class="sm-tile"
+          :class="`cell-q${index}`"
+          :particle="particle"
+          :group-id="groupByParticle.get(particle.id) ?? ''"
+          category="quark"
+          @unlock="emit('unlock', $event)"
+        />
 
-        <div class="sm-side sm-scalar">
-          <div class="sm-side-head">标量玻色子</div>
-          <div class="sm-side-tiles">
+        <div class="sm-row-label label-lepton">轻子</div>
+        <ParticleTile
+          v-for="(particle, index) in leptons"
+          :key="particle.id"
+          class="sm-tile"
+          :class="`cell-l${index}`"
+          :particle="particle"
+          :group-id="groupByParticle.get(particle.id) ?? ''"
+          category="lepton"
+          @unlock="emit('unlock', $event)"
+        />
+
+        <div class="sm-side-head head-gauge">规范玻色子</div>
+        <ParticleTile
+          v-for="(particle, index) in gaugeBosons"
+          :key="particle.id"
+          class="sm-tile"
+          :class="`cell-g${index}`"
+          :particle="particle"
+          :group-id="groupByParticle.get(particle.id) ?? ''"
+          category="gauge"
+          @unlock="emit('unlock', $event)"
+        />
+
+        <div class="sm-side-head head-scalar">标量玻色子</div>
+        <ParticleTile
+          v-for="particle in scalars"
+          :key="particle.id"
+          class="sm-tile cell-higgs"
+          :particle="particle"
+          :group-id="groupByParticle.get(particle.id) ?? ''"
+          category="scalar"
+          @unlock="emit('unlock', $event)"
+        />
+
+        <div v-if="darkMatter" class="sm-dark">
+          <div class="sm-dark-label">
+            <span class="extra-kicker">额外</span>
+            <strong>暗物质</strong>
+            <span class="muted">沿用 G1 分组</span>
+          </div>
+          <div class="sm-dark-tile">
             <ParticleTile
-              v-for="particle in scalars"
-              :key="particle.id"
-              :particle="particle"
-              :group-id="groupByParticle.get(particle.id) ?? ''"
-              category="scalar"
+              :particle="darkMatter"
+              :group-id="groupByParticle.get(darkMatter.id) ?? 'G1'"
+              category="dark"
               @unlock="emit('unlock', $event)"
             />
           </div>
@@ -308,23 +296,119 @@ function groupStateText(group: ParticleGroupSnapshot): string {
   line-height: 1.5;
 }
 
-.extra-row {
-  display: flex;
-  align-items: stretch;
-  gap: 0.75rem;
+/* 标准模型式排版：左侧夸克／轻子，右侧规范玻色子 2×2 + 标量玻色子，暗物质落在右下角 */
+.sm-board {
+  display: grid;
+  grid-template-columns: 2.1rem repeat(3, minmax(0, 1fr)) repeat(2, minmax(0, 1fr)) minmax(0, 1fr);
+  grid-template-rows: auto auto auto auto auto;
+  gap: 0.45rem;
   margin-top: 0.9rem;
-  padding: 0.7rem;
+  align-items: stretch;
+}
+
+.sm-col-heads {
+  grid-column: 2 / 5;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-align: center;
+}
+
+.sm-row-label {
+  display: grid;
+  place-items: center;
+  writing-mode: vertical-rl;
+  border-radius: 999px;
+  background: rgba(110, 168, 255, 0.08);
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+}
+
+.label-quark {
+  grid-column: 1;
+  grid-row: 2 / 4;
+}
+
+.label-lepton {
+  grid-column: 1;
+  grid-row: 4 / 6;
+}
+
+.sm-side-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-align: center;
+}
+
+.head-gauge {
+  grid-column: 5 / 7;
+  grid-row: 1;
+}
+
+.head-scalar {
+  grid-column: 7;
+  grid-row: 1;
+}
+
+/* 桌面端：每张卡显式落在标准模型网格上，保证左右行高一致 */
+.cell-q0 { grid-column: 2; grid-row: 2; }
+.cell-q1 { grid-column: 3; grid-row: 2; }
+.cell-q2 { grid-column: 4; grid-row: 2; }
+.cell-q3 { grid-column: 2; grid-row: 3; }
+.cell-q4 { grid-column: 3; grid-row: 3; }
+.cell-q5 { grid-column: 4; grid-row: 3; }
+
+.cell-l0 { grid-column: 2; grid-row: 4; }
+.cell-l1 { grid-column: 3; grid-row: 4; }
+.cell-l2 { grid-column: 4; grid-row: 4; }
+.cell-l3 { grid-column: 2; grid-row: 5; }
+.cell-l4 { grid-column: 3; grid-row: 5; }
+.cell-l5 { grid-column: 4; grid-row: 5; }
+
+.cell-g0 { grid-column: 5; grid-row: 2; }
+.cell-g1 { grid-column: 6; grid-row: 2; }
+.cell-g2 { grid-column: 5; grid-row: 3; }
+.cell-g3 { grid-column: 6; grid-row: 3; }
+
+.cell-higgs {
+  grid-column: 7;
+  grid-row: 2 / 4;
+}
+
+.sm-tile {
+  height: 100%;
+}
+
+.sm-dark {
+  grid-column: 5 / 8;
+  grid-row: 4 / 6;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.6rem 0.7rem;
   border-radius: var(--radius-sm);
   border: 1px dashed rgba(110, 168, 255, 0.35);
   background: rgba(110, 168, 255, 0.05);
 }
 
-.extra-label {
+.sm-dark-label {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   gap: 0.15rem;
-  min-width: 10rem;
+  min-width: 6.5rem;
+}
+
+.sm-dark-label .muted {
+  font-size: 0.72rem;
 }
 
 .extra-kicker {
@@ -333,115 +417,70 @@ function groupStateText(group: ParticleGroupSnapshot): string {
   letter-spacing: 0.16em;
 }
 
-.extra-label strong {
-  font-size: 0.95rem;
-}
-
-.extra-label .muted {
-  font-size: 0.72rem;
-}
-
-.extra-tile {
-  width: min(100%, 15rem);
-  margin-left: auto;
-}
-
-.sm-board {
-  display: grid;
-  grid-template-columns: minmax(0, 3.1fr) minmax(0, 1.05fr) minmax(0, 0.85fr);
-  gap: 0.75rem;
-  margin-top: 0.9rem;
-}
-
-.sm-main {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
+.sm-dark-tile {
+  flex: 1;
   min-width: 0;
 }
 
-.sm-col-heads {
-  display: grid;
-  grid-template-columns: 2.3rem repeat(3, minmax(0, 1fr));
-  gap: 0.45rem;
-  color: var(--muted);
-  font-size: 0.68rem;
-  letter-spacing: 0.14em;
-  text-align: center;
-}
-
-.sm-row {
-  display: grid;
-  grid-template-columns: 2.3rem minmax(0, 1fr);
-  gap: 0.45rem;
-}
-
-.sm-row-label {
-  display: grid;
-  place-items: center;
-  writing-mode: vertical-rl;
-  transform: rotate(180deg);
-  border-radius: 999px;
-  background: rgba(110, 168, 255, 0.08);
-  color: var(--muted);
-  font-size: 0.68rem;
-  letter-spacing: 0.18em;
-}
-
-.sm-tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.45rem;
-}
-
-.sm-side {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  min-width: 0;
-}
-
-.sm-side-head {
-  padding: 0.15rem 0;
-  color: var(--muted);
-  font-size: 0.68rem;
-  letter-spacing: 0.1em;
-  text-align: center;
-}
-
-.sm-side-tiles {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.45rem;
-}
-
-.sm-gauge .sm-side-tiles {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-@media (max-width: 980px) {
+@media (max-width: 900px) {
   .sm-board {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 1.9rem repeat(3, minmax(0, 1fr));
+    grid-template-rows: none;
   }
 
-  .sm-side-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .sm-col-heads {
+    grid-column: 2 / 5;
+    grid-row: 1;
+  }
+
+  .label-quark {
+    grid-column: 1;
+    grid-row: 2 / 4;
+  }
+
+  .label-lepton {
+    grid-column: 1;
+    grid-row: 4 / 6;
+  }
+
+  .head-gauge {
+    grid-column: 2 / 4;
+    grid-row: 6;
+  }
+
+  .head-scalar {
+    grid-column: 4;
+    grid-row: 6;
+  }
+
+  .cell-g0 { grid-column: 2; grid-row: 7; }
+  .cell-g1 { grid-column: 3; grid-row: 7; }
+  .cell-g2 { grid-column: 2; grid-row: 8; }
+  .cell-g3 { grid-column: 3; grid-row: 8; }
+
+  .cell-higgs {
+    grid-column: 4;
+    grid-row: 7 / 9;
+  }
+
+  .sm-dark {
+    grid-column: 1 / 5;
+    grid-row: 9;
   }
 }
 
-@media (max-width: 640px) {
-  .sm-tiles,
-  .sm-side-tiles {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+@media (max-width: 560px) {
+  .sm-board {
+    grid-template-columns: 1.7rem repeat(3, minmax(0, 1fr));
   }
 
-  .extra-row {
+  .sm-dark {
     flex-direction: column;
+    align-items: stretch;
   }
 
-  .extra-tile {
-    width: 100%;
-    margin-left: 0;
+  .sm-dark-label {
+    min-width: 0;
   }
 }
 </style>

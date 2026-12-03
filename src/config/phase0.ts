@@ -19,7 +19,7 @@ export const PHASE0_CONFIG: Phase0Config = {
   inflationMaxLevel: 1,
   inflationFlowMultiplier: 1000,
   stringModeCost: '1e11',
-  stringModeCostGrowth: 1.1,
+  stringModeCostGrowth: 1.15,
   stringModeCap: 18,
   particleUnlockBatch: '1000',
   particleAutoProductionDivisor: '2e12',

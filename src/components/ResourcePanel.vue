@@ -21,20 +21,35 @@ defineProps<{ resources: ResourceSnapshot[] }>()
 </template>
 
 <style scoped>
+.resource-card {
+  padding: 0.7rem 0.85rem;
+}
+
 .resource-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.6rem;
 }
 
 .resource-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.75rem;
+  padding: 0.65rem 0.8rem;
   border-radius: var(--radius-sm);
-  background: rgba(110, 168, 255, 0.06);
-  border: 1px solid rgba(110, 168, 255, 0.14);
+  background: linear-gradient(135deg, rgba(125, 180, 255, 0.1), rgba(177, 140, 255, 0.04));
+  border: 1px solid rgba(126, 168, 255, 0.16);
+  overflow: hidden;
+}
+
+.resource-item::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--accent), var(--accent-2));
+  opacity: 0.75;
 }
 
 .resource-symbol {
@@ -45,8 +60,9 @@ defineProps<{ resources: ResourceSnapshot[] }>()
   flex-shrink: 0;
   border-radius: 50%;
   font-weight: 700;
-  color: #0a0f1c;
+  color: #07101f;
   background: linear-gradient(140deg, var(--accent), var(--accent-2));
+  box-shadow: 0 0 18px rgba(125, 180, 255, 0.3);
 }
 
 .resource-body {
@@ -57,13 +73,14 @@ defineProps<{ resources: ResourceSnapshot[] }>()
 }
 
 .resource-name {
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   color: var(--muted);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
 }
 
 .resource-amount {
-  font-size: 1.2rem;
+  font-size: 1.25rem;
+  line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
 

@@ -274,10 +274,7 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
   ]
 
   const upgrades: UpgradeSnapshot[] = []
-  if (
-    state.gravityUnlocked &&
-    (state.phase === '0A' || state.phase === '0B')
-  ) {
+  if (state.gravityUnlocked) {
     const cost = engine.getCurvatureCost()
     const maxed = engine.isUpgradeMaxed('curvature')
     upgrades.push({
@@ -292,14 +289,16 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
       canBuy: engine.canBuyUpgrade('curvature'),
       reason: maxed
         ? '已满级'
-        : state.phase !== '0B'
+        : state.phase === '0A'
           ? '进入 0B 后可购买'
-          : state.energy.lt(cost)
-            ? `还需 ${f(cost.sub(state.energy))} Eₚ`
-            : null,
+          : state.phase !== '0B'
+            ? '当前阶段不可购买'
+            : state.energy.lt(cost)
+              ? `还需 ${f(cost.sub(state.energy))} Eₚ`
+              : null,
     })
   }
-  if (state.phase === '0C') {
+  if (state.phase === '0C' || state.inflationLevel > 0) {
     const cost = D(config.phase0.inflationCost)
     const maxed = engine.isUpgradeMaxed('inflation')
     upgrades.push({
@@ -314,9 +313,11 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
       canBuy: engine.canBuyUpgrade('inflation'),
       reason: maxed
         ? '已购买'
-        : state.energy.lt(cost)
-          ? `还需 ${f(cost.sub(state.energy))} Eₚ`
-          : null,
+        : state.phase !== '0C'
+          ? '进入 0C 后可购买'
+          : state.energy.lt(cost)
+            ? `还需 ${f(cost.sub(state.energy))} Eₚ`
+            : null,
     })
   }
 

@@ -197,9 +197,9 @@ describe('弦模', () => {
 
     expect(engine.getStringModeCost().div('1e11').toNumber()).toBeCloseTo(1, 10)
     expect(engine.condenseStringMode()).toBe(true)
-    expect(engine.getStringModeCost().div('1e11').toNumber()).toBeCloseTo(1.1, 10)
+    expect(engine.getStringModeCost().div('1e11').toNumber()).toBeCloseTo(1.15, 10)
     expect(engine.condenseStringMode()).toBe(true)
-    expect(engine.getStringModeCost().div('1e11').toNumber()).toBeCloseTo(1.21, 10)
+    expect(engine.getStringModeCost().div('1e11').toNumber()).toBeCloseTo(1.3225, 10)
   })
 
   it('没有强核力时不能凝聚弦模', () => {

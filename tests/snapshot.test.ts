@@ -109,8 +109,9 @@ describe('界面快照', () => {
     expect(snapshot.universe.unlockedCount).toBe(1)
     expect(snapshot.universe.currentGroupName).toContain('G2')
     expect(snapshot.universe.darkMatterCount).toBe('1,000')
-    expect(snapshot.universe.stringModeCost).toBe('1.1e11')
-    expect(snapshot.upgrades).toHaveLength(0)
+    expect(snapshot.universe.stringModeCost).toBe('1.15e11')
+    expect(snapshot.upgrades.map((upgrade) => upgrade.id)).toEqual(['curvature', 'inflation'])
+    expect(snapshot.upgrades.every((upgrade) => upgrade.maxed)).toBe(true)
   })
 
   it('小数位数设置作用于所有数值显示', () => {

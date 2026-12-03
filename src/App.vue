@@ -43,8 +43,9 @@ const reheatPercent = computed(
 )
 const upgradeSubtitle = computed(() => {
   const phase = snapshot.value.stage.phase
-  if (phase === '0B') return '时空曲率'
-  if (phase === '0C' || phase === '0D' || phase === 'complete') return '时空曲率与空间暴胀'
+  if (phase === '0B') return '购买时空曲率'
+  if (phase === '0C') return '时空曲率与空间暴胀'
+  if (phase === '0D' || phase === 'complete') return '已购买升级'
   return '第0阶段升级'
 })
 
@@ -116,6 +117,8 @@ function handleHardReset(): void {
       </div>
     </header>
 
+    <ResourcePanel class="top-resources" :resources="snapshot.resources" />
+
     <nav class="tab-nav" aria-label="界面切换">
       <button
         type="button"
@@ -157,12 +160,11 @@ function handleHardReset(): void {
       <template v-if="activeTab === 'main'">
         <div class="main-stack">
           <StageBanner :stage="snapshot.stage" :decimals="decimals" />
-          <ResourcePanel :resources="snapshot.resources" />
 
           <div class="layout">
             <div class="column">
               <UpgradeShop
-                v-if="snapshot.upgrades.length > 0 && snapshot.stage.phase !== 'complete'"
+                v-if="snapshot.upgrades.length > 0"
                 :upgrades="snapshot.upgrades"
                 title="升级"
                 :subtitle="upgradeSubtitle"
@@ -404,17 +406,19 @@ function handleHardReset(): void {
 .tab-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
+  gap: 0.35rem;
   padding: 0.3rem;
   border-radius: 999px;
   border: 1px solid var(--border);
-  background: rgba(110, 168, 255, 0.04);
+  background: rgba(10, 16, 30, 0.7);
+  backdrop-filter: blur(12px);
   align-self: flex-start;
+  box-shadow: 0 12px 30px rgba(2, 6, 18, 0.35);
 }
 
 .tab-button {
   position: relative;
-  padding: 0.45rem 1rem;
+  padding: 0.45rem 1.05rem;
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
@@ -423,7 +427,8 @@ function handleHardReset(): void {
   cursor: pointer;
   transition:
     background 150ms ease,
-    color 150ms ease;
+    color 150ms ease,
+    border-color 150ms ease;
 }
 
 .tab-button:hover {
@@ -432,8 +437,9 @@ function handleHardReset(): void {
 
 .tab-button.active {
   color: var(--text);
-  background: rgba(110, 168, 255, 0.18);
-  border-color: rgba(110, 168, 255, 0.35);
+  background: linear-gradient(135deg, rgba(125, 180, 255, 0.24), rgba(177, 140, 255, 0.16));
+  border-color: rgba(126, 168, 255, 0.38);
+  box-shadow: 0 0 18px rgba(125, 180, 255, 0.18);
 }
 
 .tab-badge {

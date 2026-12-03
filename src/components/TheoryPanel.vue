@@ -69,13 +69,17 @@ const emit = defineEmits<{
   font-size: 0.8rem;
 }
 
+/* 四大基本力按 引力 → 强核力 → 弱核力 → 电磁力 排成一行 */
 .force-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.8rem;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
 }
 
 .force-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
   padding: 0.9rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
@@ -108,7 +112,7 @@ const emit = defineEmits<{
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  margin: 0.65rem 0 0;
+  margin: 0;
 }
 
 .force-info > div {
@@ -130,10 +134,9 @@ const emit = defineEmits<{
 
 .force-buy {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: auto;
   padding-top: 0.7rem;
   border-top: 1px dashed rgba(120, 160, 255, 0.14);
 }
@@ -153,8 +156,7 @@ const emit = defineEmits<{
 }
 
 .buy-button {
-  flex-shrink: 0;
-  min-width: 5.5rem;
+  width: 100%;
   padding: 0.5rem 0.9rem;
   border-radius: 999px;
   border: 1px solid rgba(110, 168, 255, 0.4);
@@ -171,5 +173,17 @@ const emit = defineEmits<{
 .buy-button:disabled {
   cursor: not-allowed;
   opacity: 0.4;
+}
+
+@media (max-width: 980px) {
+  .force-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .force-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>
