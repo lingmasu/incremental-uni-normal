@@ -72,7 +72,7 @@ export const PHASES: PhaseInfo[] = [
   },
 ]
 
-/** 宇宙时间锚点（秒），只用于界面显示与校验，不参与产量结算 */
+/** 开发者跳阶段与旧存档迁移使用的宇宙时间展示值，不参与产量结算 */
 export const UNIVERSE_TIME_SECONDS = {
   planck: '1e-44',
   expansion: '1e-43',

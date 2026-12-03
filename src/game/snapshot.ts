@@ -197,7 +197,7 @@ function buildEventHint(engine: GameEngine): string | null {
       return '能量已足够，可以触发宇宙膨胀。'
     case '0B':
       if (state.compressionLevel < config.phase0.curvatureMaxLevel) {
-        return '时空曲率每级使时间流速与能量产量 ×10。'
+        return '时空曲率每级使时间流速 ×10。'
       }
       return '时空曲率已满级，可在「理论」页购买强核力。'
     case '0C':
@@ -280,7 +280,7 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
     upgrades.push({
       id: 'curvature',
       name: '时空曲率',
-      description: '每级使时间流速与能量产量 ×10。',
+      description: '每级使时间流速 ×10。',
       level: state.compressionLevel,
       maxLevel: config.phase0.curvatureMaxLevel,
       maxed,

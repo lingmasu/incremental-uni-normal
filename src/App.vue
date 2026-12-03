@@ -205,7 +205,7 @@ function handleHardReset(): void {
                   <div class="action-block">
                     <p class="action-text">
                       时空曲率 {{ snapshot.stage.currentAmount }} / {{ snapshot.stage.goalAmount }}。
-                      每级使时间流速与能量产量 ×10。
+                      每级使时间流速 ×10。
                     </p>
                     <p v-if="!snapshot.stage.reached" class="action-text muted">
                       在「升级」区购买时空曲率。

@@ -63,7 +63,7 @@ export const PARTICLES: ParticleDef[] = [
   },
   {
     id: 'strange',
-    name: '奇异夸克',
+    name: '奇夸克',
     symbol: 's',
     group: 'G3',
     unlockCost: '4e11',
@@ -71,7 +71,7 @@ export const PARTICLES: ParticleDef[] = [
   },
   {
     id: 'muon',
-    name: '缪子',
+    name: 'μ子',
     symbol: 'μ',
     group: 'G3',
     unlockCost: '4e11',
