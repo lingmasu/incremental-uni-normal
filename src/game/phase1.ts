@@ -10,7 +10,15 @@ import type {
 import { D, add, dZero, min, pow, type Decimal } from '../utils/bigNumber'
 import type { GameState, Phase1AutomationId, Phase1State } from './types'
 
-export const EXCITER_IDS: ExciterId[] = ['up', 'down', 'electron', 'photon']
+/** 热平衡只比较这四种激发线的粒子库存，不依赖等级或其他粒子。 */
+export const HEAT_BALANCE_PARTICLE_IDS: ExciterId[] = [
+  'up',
+  'down',
+  'electron',
+  'photon',
+]
+
+export const EXCITER_IDS: ExciterId[] = [...HEAT_BALANCE_PARTICLE_IDS]
 
 export const RESONANCE_IDS: ResonanceId[] = [
   'electronNeutrino',
@@ -229,7 +237,9 @@ export const HEAT_BALANCE_RATIO_BONUS_15 = 2
  * 1 表示完全相等；数值越大表示库存越不平衡。
  */
 export function getHeatBalanceRatio(state: GameState): number {
-  const counts = EXCITER_IDS.map((id) => state.particles[id] ?? dZero())
+  const counts = HEAT_BALANCE_PARTICLE_IDS.map(
+    (id) => state.particles[id] ?? dZero(),
+  )
   let max = counts[0]
   let min = counts[0]
   for (const count of counts) {

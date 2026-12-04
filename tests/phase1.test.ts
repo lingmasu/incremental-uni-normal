@@ -99,13 +99,20 @@ describe('第1阶段进入与1A机制', () => {
     expect(engine.state.phase).toBe('1B')
   })
 
-  it('热平衡按四条激发线粒子库存比结算，与等级无关', () => {
+  it('热平衡只读取 u/d/e/γ 库存，与等级和其他粒子无关', () => {
     const engine = enterPhase1()
     const p = engine.state.particles
     p.up = D(100)
     p.down = D(100)
     p.electron = D(100)
     p.photon = D(100)
+    expect(engine.getPhase1HeatBalanceRatio()).toBeCloseTo(1, 10)
+    expect(engine.getPhase1HeatBalanceMultiplier()).toBe(1.25)
+
+    // 重粒子库存不参与热平衡。
+    p.charm = D('1e30')
+    p.gluon = D('1e30')
+    p.higgs = D('1e30')
     expect(engine.getPhase1HeatBalanceRatio()).toBeCloseTo(1, 10)
     expect(engine.getPhase1HeatBalanceMultiplier()).toBe(1.25)
 
