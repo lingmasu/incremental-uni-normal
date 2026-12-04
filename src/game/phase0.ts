@@ -6,6 +6,7 @@ import type {
   Phase,
 } from '../config'
 import { D, dZero, max, pow, type Decimal } from '../utils/bigNumber'
+import { getPhase1Progress } from './phase1'
 import type { GameState } from './types'
 
 export interface PhaseProgress {
@@ -51,6 +52,15 @@ export function getDarkMatterMultiplier(state: GameState, config: GameConfig): D
 /** 当前每秒能量产量；0D 使用 max(10×v, 1×10¹¹) 保底，并叠加暗物质加成 */
 export function getEnergyProduction(state: GameState, config: GameConfig): Decimal {
   if (state.phase === 'complete') return dZero()
+  if (
+    state.phase === '1A' ||
+    state.phase === '1B' ||
+    state.phase === '1C' ||
+    state.phase === '1D' ||
+    state.phase === 'complete1'
+  ) {
+    return dZero()
+  }
   const perSecond = D(config.phase0.energyPerPlanck).mul(getTimeFlow(state, config))
   const withFloor =
     state.phase === '0D' ? max(perSecond, D('1e11')) : perSecond
@@ -144,6 +154,15 @@ export function getCosmicScale(state: GameState, config: GameConfig): Decimal {
     return pow(10, exponent)
   }
   if (state.phase === '0D' || state.phase === 'complete') return pow(10, 26)
+  if (
+    state.phase === '1A' ||
+    state.phase === '1B' ||
+    state.phase === '1C' ||
+    state.phase === '1D' ||
+    state.phase === 'complete1'
+  ) {
+    return pow(10, 26)
+  }
   return D(1)
 }
 
@@ -243,6 +262,12 @@ export function getPhaseProgress(state: GameState, config: GameConfig): PhasePro
     }
     case 'complete':
       return { ratio: 1, reached: true, current: D(1), goal: D(1) }
+    case '1A':
+    case '1B':
+    case '1C':
+    case '1D':
+    case 'complete1':
+      return getPhase1Progress(state, config)
   }
 }
 
@@ -262,6 +287,16 @@ export function getNextPhase(phase: Phase): Phase {
     case '0D':
       return 'complete'
     case 'complete':
-      return 'complete'
+      return '1A'
+    case '1A':
+      return '1B'
+    case '1B':
+      return '1C'
+    case '1C':
+      return '1D'
+    case '1D':
+      return 'complete1'
+    case 'complete1':
+      return 'complete1'
   }
 }

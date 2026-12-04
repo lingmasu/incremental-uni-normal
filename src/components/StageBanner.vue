@@ -10,6 +10,7 @@ const progressPercent = computed(
 )
 
 const reachedLabel = computed(() => {
+  if (props.stage.phase === 'complete1') return '第1阶段完成'
   if (props.stage.isFinal) return '第0阶段完成'
   if (props.stage.phase === '0A') return '可触发膨胀'
   if (props.stage.phase === '0B') return '可购买强核力'

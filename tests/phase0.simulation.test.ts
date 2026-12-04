@@ -80,7 +80,7 @@ describe('第0阶段正常速度时长模拟', () => {
     }
     const tEnd = t
 
-    expect(engine.state.phase).toBe('complete')
+    expect(engine.state.phase).toBe('1A')
 
     const durations = {
       '0A': t0B,

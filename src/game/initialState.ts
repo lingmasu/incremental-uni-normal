@@ -1,6 +1,7 @@
 import type { GameConfig, ParticleId } from '../config'
 import { UNIVERSE_TIME_SECONDS } from '../config'
 import { D, dZero, type Decimal } from '../utils/bigNumber'
+import { createPhase1State } from './phase1'
 import type { GameState } from './types'
 
 export function createParticleRecord<T>(
@@ -29,10 +30,12 @@ export function createInitialState(config: GameConfig): GameState {
     reheatProgress: dZero(),
     particles,
     unlockedParticles,
+    phase1: createPhase1State(config),
     stats: {
       playTimeSeconds: 0,
       firstCompletedGroup: null,
       phase0CompletedAtSeconds: null,
+      phase1CompletedAtSeconds: null,
     },
     settings: {
       autoSave: true,

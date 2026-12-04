@@ -3,7 +3,7 @@ import { GAME_CONFIG } from '../src/config'
 import { createTestEngine } from './fixtures'
 
 describe('第0阶段状态机', () => {
-  it('0A → 0B → 0C → 0D → complete 全流程手动推进', () => {
+  it('0A → 0B → 0C → 0D → 1A 全流程自动衔接', () => {
     const engine = createTestEngine()
     const p0 = GAME_CONFIG.phase0
 
@@ -44,7 +44,8 @@ describe('第0阶段状态机', () => {
       }
     }
     engine.simulate(20)
-    expect(engine.state.phase).toBe('complete')
+    expect(engine.state.phase).toBe('1A')
+    expect(engine.state.phase1.entered).toBe(true)
   })
 
   it('0C 未购买空间暴胀时进度极慢，不会进入 0D', () => {
@@ -73,7 +74,7 @@ describe('第0阶段状态机', () => {
     expect(engine.getPhaseProgress().current.toNumber()).toBe(0)
   })
 
-  it('0D 完成条件由库存自动判定', () => {
+  it('0D 完成条件由库存自动判定并自动进入 1A', () => {
     const engine = createTestEngine()
     engine.setPhase('0D')
     engine.injectResource('energy', '2e13')
@@ -86,8 +87,8 @@ describe('第0阶段状态机', () => {
     }
 
     engine.simulate(20)
-    expect(engine.state.phase).toBe('complete')
-    expect(engine.getPhaseProgress().reached).toBe(true)
+    expect(engine.state.phase).toBe('1A')
+    expect(engine.state.phase1.entered).toBe(true)
     expect(engine.state.stats.firstCompletedGroup).toBe('G1')
     expect(engine.state.stats.phase0CompletedAtSeconds).not.toBeNull()
   })

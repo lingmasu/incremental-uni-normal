@@ -8,6 +8,7 @@ const props = defineProps<{
   summary: OfflineSummary
   decimals: Decimals
   goalText: string
+  phase1Active: boolean
 }>()
 
 const emit = defineEmits<{
@@ -63,10 +64,17 @@ function formatDuration(totalSeconds: number): string {
       <div class="offline-tags">
         <span v-if="summary.gravityBonusApplied" class="offline-tag">引力加成 ×1.25</span>
         <span v-if="summary.completedPhase0" class="offline-tag">再加热已自动完成</span>
-        <span class="offline-tag offline-tag-muted">弦模与阶段进度离线冻结</span>
+        <span v-if="summary.completedPhase1" class="offline-tag">第1阶段已自动完成</span>
+        <span v-if="phase1Active" class="offline-tag offline-tag-muted">自动化暂未开放</span>
+        <span v-else class="offline-tag offline-tag-muted">弦模与阶段进度离线冻结</span>
       </div>
       <p class="offline-note muted">
-        离线期间不自动购买、不自动凝聚弦模，也不推进再加热进度。当前目标：{{ goalText }}
+        <template v-if="phase1Active">
+          离线期间不自动购买升级；激发线、重粒子与比例控制器继续结算。当前目标：{{ goalText }}
+        </template>
+        <template v-else>
+          离线期间不自动购买、不自动凝聚弦模，也不推进再加热进度。当前目标：{{ goalText }}
+        </template>
       </p>
     </template>
   </section>

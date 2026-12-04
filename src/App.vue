@@ -4,12 +4,14 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import DevPanel from './components/DevPanel.vue'
 import OfflineSummaryCard from './components/OfflineSummaryCard.vue'
 import ParticlePanel from './components/ParticlePanel.vue'
+import Phase1Panel from './components/Phase1Panel.vue'
 import ResourcePanel from './components/ResourcePanel.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import StageBanner from './components/StageBanner.vue'
 import TheoryPanel from './components/TheoryPanel.vue'
 import UpgradeShop from './components/UpgradeShop.vue'
-import type { ParticleId } from './config'
+import type { ExciterId, ParticleId, ResonanceId, TuningId } from './config'
+import type { Phase1AutomationId } from './game/types'
 import { useGameStore } from './stores/game'
 
 type TabId = 'main' | 'particles' | 'theory'
@@ -96,6 +98,38 @@ function handleUnlockParticle(particleId: string): void {
   store.unlockParticle(particleId as ParticleId)
 }
 
+function handleBuyExciter(id: ExciterId): void {
+  store.buyPhase1Exciter(id)
+}
+
+function handleBuyPhase1Support(id: string): void {
+  store.buyPhase1Support(id as Parameters<typeof store.buyPhase1Support>[0])
+}
+
+function handleActivateResonance(id: ResonanceId): void {
+  store.activateResonance(id)
+}
+
+function handleRefineResonance(id: ResonanceId): void {
+  store.refineResonance(id)
+}
+
+function handleAssemble(kind: 'proton' | 'neutron'): void {
+  store.assembleNucleon(kind)
+}
+
+function handleConvert(from: 'proton' | 'neutron'): void {
+  store.convertNucleon(from)
+}
+
+function handleAllocateTuning(id: TuningId): void {
+  store.allocateTuning(id)
+}
+
+function handleToggleAutomation(id: Phase1AutomationId, enabled: boolean): void {
+  store.setPhase1Automation(id, enabled)
+}
+
 function handleHardReset(): void {
   store.hardReset()
   activeTab.value = 'main'
@@ -154,6 +188,7 @@ function handleHardReset(): void {
         :summary="offlineSummary"
         :decimals="decimals"
         :goal-text="snapshot.stage.goalText"
+        :phase1-active="snapshot.phase1.active"
         @dismiss="store.dismissOfflineSummary()"
       />
 
@@ -164,14 +199,14 @@ function handleHardReset(): void {
           <div class="layout">
             <div class="column">
               <UpgradeShop
-                v-if="snapshot.upgrades.length > 0"
+                v-if="!snapshot.phase1.active && snapshot.upgrades.length > 0"
                 :upgrades="snapshot.upgrades"
                 title="升级"
                 :subtitle="upgradeSubtitle"
                 @buy="store.buyUpgrade($event)"
               />
 
-              <section class="card action-card">
+              <section v-if="!snapshot.phase1.active" class="card action-card">
                 <header class="card-head">
                   <h3>当前操作</h3>
                   <span class="tag">{{ snapshot.stage.label }}</span>
@@ -272,7 +307,10 @@ function handleHardReset(): void {
                       {{ snapshot.completion.totalParticles }} · 首个完成组
                       {{ snapshot.completion.firstGroupName ?? '—' }}。
                     </p>
-                    <p class="action-text">基本粒子库存已保存，等待第 1 阶段。</p>
+                    <p class="action-text">基本粒子库存已保存，正在自动进入第1阶段。</p>
+                    <p class="action-text muted">
+                      第0阶段完成后无需手动确认，粒子库存、强核力与理论被动将直接带入 1A。
+                    </p>
                   </div>
                 </template>
 
@@ -303,6 +341,25 @@ function handleHardReset(): void {
                 </div>
               </section>
 
+              <Phase1Panel
+                v-else
+                :phase1="snapshot.phase1"
+                :phase="snapshot.stage.phase"
+                :decimals="decimals"
+                @buy-exciter="handleBuyExciter"
+                @buy-support="handleBuyPhase1Support"
+                @activate-resonance="handleActivateResonance"
+                @refine-resonance="handleRefineResonance"
+                @pair="store.pairProduce($event)"
+                @assemble="handleAssemble"
+                @convert="handleConvert"
+                @buy-ratio-controller="store.buyRatioController()"
+                @toggle-ratio="store.setRatioController($event)"
+                @allocate-tuning="handleAllocateTuning"
+                @reset-tuning="store.resetTuning()"
+                @toggle-automation="handleToggleAutomation"
+              />
+
               <DevPanel v-if="snapshot.dev" />
             </div>
 
@@ -315,13 +372,50 @@ function handleHardReset(): void {
                 <dl class="info-list">
                   <div>
                     <dt>宇宙时间</dt>
-                    <dd>{{ snapshot.universe.timeDisplay }}</dd>
+                    <dd>
+                      {{
+                        snapshot.phase1.active
+                          ? snapshot.phase1.timeDisplay
+                          : snapshot.universe.timeDisplay
+                      }}
+                    </dd>
                   </div>
                   <div>
                     <dt>时间流速</dt>
-                    <dd>{{ snapshot.universe.timeFlowDisplay }}</dd>
+                    <dd>
+                      {{
+                        snapshot.phase1.active
+                          ? snapshot.phase1.timeFlowDisplay
+                          : snapshot.universe.timeFlowDisplay
+                      }}
+                    </dd>
                   </div>
-                  <div>
+                  <template v-if="snapshot.phase1.active">
+                    <div>
+                      <dt>物质粒子 N</dt>
+                      <dd>{{ snapshot.phase1.n }}</dd>
+                    </div>
+                    <div>
+                      <dt>共振 / 精炼</dt>
+                      <dd>
+                        {{ snapshot.phase1.activatedResonances }} / 11 ·
+                        {{ snapshot.phase1.refinements }} 次
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>总核子</dt>
+                      <dd>{{ snapshot.phase1.assembly.totalNucleons }}</dd>
+                    </div>
+                    <div>
+                      <dt>禁闭度</dt>
+                      <dd>{{ snapshot.phase1.assembly.confinement }}</dd>
+                    </div>
+                    <div>
+                      <dt>有效稳定度</dt>
+                      <dd>{{ snapshot.phase1.assembly.effectiveStability }}</dd>
+                    </div>
+                  </template>
+                  <div v-else>
                     <dt>宇宙尺度</dt>
                     <dd>{{ snapshot.universe.scaleDisplay }}</dd>
                   </div>
@@ -360,10 +454,10 @@ function handleHardReset(): void {
 
     <footer class="app-footer">
       <p v-if="snapshot.meta.temporaryBalance" class="muted">
-        当前数值为第0阶段占位数据（设计文档§六），不代表最终平衡。
+        当前数值为第1阶段占位数据（设计文档§六），不代表最终平衡。
       </p>
       <p class="muted">
-        第0阶段覆盖奇点至再加热：0A 奇点 → 0B 膨胀 → 0C 空间暴胀 → 0D 再加热。
+        第0阶段覆盖奇点至再加热；第1阶段覆盖粒子汤 → 共振激活 → 强子化 → 核子稳定。
       </p>
     </footer>
 

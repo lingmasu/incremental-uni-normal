@@ -25,6 +25,15 @@ const store = useGameStore()
       <button type="button" class="dev-button" @click="store.devInject('stringModes', '18')">
         +18 弦模
       </button>
+      <button type="button" class="dev-button" @click="store.devInject('n', '1e6')">
+        +1e6 N
+      </button>
+      <button type="button" class="dev-button" @click="store.devInject('protons', '1000')">
+        +1000 质子
+      </button>
+      <button type="button" class="dev-button" @click="store.devInject('neutrons', '1000')">
+        +1000 中子
+      </button>
     </div>
 
     <div class="dev-row">

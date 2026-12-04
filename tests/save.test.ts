@@ -107,7 +107,7 @@ describe('存档序列化与校验', () => {
     })
     expect(migrated.ok).toBe(true)
     if (!migrated.ok) return
-    expect(migrated.version).toBe(4)
+    expect(migrated.version).toBe(5)
     expect(migrated.data.phase).toBe('0C')
     expect(migrated.data.compressionLevel).toBe(8)
     expect(migrated.data.stringModes).toBe(4)
@@ -131,7 +131,7 @@ describe('存档序列化与校验', () => {
     })
     expect(migrated.ok).toBe(true)
     if (!migrated.ok) return
-    expect(migrated.version).toBe(4)
+    expect(migrated.version).toBe(5)
     const loaded = deserializeSave(migrated.data, GAME_CONFIG)
     expect(loaded.ok).toBe(true)
     if (!loaded.ok) return
@@ -162,19 +162,21 @@ describe('存档序列化与校验', () => {
     expect(loaded.state.stringModes).toBe(17)
   })
 
-  it('载入时 0D 已满足全部条件则补结算为 complete', () => {
+  it('载入时 0D 已满足全部条件则补结算并自动进入 1A', () => {
     const engine = createTestEngine()
     engine.setPhase('0D')
     for (const particle of GAME_CONFIG.particles) {
       engine.state.unlockedParticles[particle.id] = true
       engine.state.particles[particle.id] = D(1000)
     }
+    engine.state.energy = D('987654321')
     const raw = serializeGameState(engine.state, T0)
     const loaded = deserializeSave(raw, GAME_CONFIG)
     expect(loaded.ok).toBe(true)
     if (!loaded.ok) return
-    expect(loaded.state.phase).toBe('complete')
-    expect(loaded.state.energy.eq(0)).toBe(true)
+    expect(loaded.state.phase).toBe('1A')
+    expect(loaded.state.phase1.entered).toBe(true)
+    expect(loaded.state.energy.eq('987654321')).toBe(true)
   })
 })
 

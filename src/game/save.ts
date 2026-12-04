@@ -3,10 +3,18 @@ import { UNIVERSE_TIME_SECONDS, isDecimals, isParticleId, isPhase } from '../con
 import { D, isDecimalText, type Decimal } from '../utils/bigNumber'
 import { createInitialState } from './initialState'
 import { allParticlesProduced, getUnlockedParticleCount } from './phase0'
-import type { GameState, GameStats } from './types'
+import {
+  EXCITER_IDS,
+  PHASE1_AUTOMATION_IDS,
+  RESONANCE_IDS,
+  TUNING_IDS,
+  activatePhase1State,
+  createPhase1State,
+} from './phase1'
+import type { GameState, GameStats, Phase1State } from './types'
 
 /** 存档结构版本号：结构变化时递增，并在 SAVE_MIGRATIONS 中补充迁移函数。 */
-export const SAVE_SCHEMA_VERSION = 4
+export const SAVE_SCHEMA_VERSION = 5
 
 export const DEFAULT_SAVE_KEY = 'physics-game.save'
 
@@ -36,6 +44,33 @@ export function createMemoryStorage(initial: Record<string, string> = {}): Memor
   }
 }
 
+export interface SavedPhase1 {
+  entered: boolean
+  logTime: string
+  n: string
+  exciters: Record<string, number>
+  heatBathLevel: number
+  vacuumLevel: number
+  timeWarpLevel: number
+  higgsLevel: number
+  electromagneticLevel: number
+  resonances: Record<string, number>
+  gluonFieldLevel: number
+  fluxTubeLevel: number
+  assemblyLevel: number
+  bindingRecoveryLevel: number
+  stabilizerLevel: number
+  ratioControllerUnlocked: boolean
+  ratioControllerEnabled: boolean
+  protons: string
+  neutrons: string
+  nucleonsAssembled1C: string
+  tuning: Record<string, number>
+  automation: Record<string, boolean>
+  assemblyProgress: { proton: number; neutron: number }
+  ratioControllerTimer: number
+}
+
 export interface SavedGame {
   version: number
   savedAt: number
@@ -49,6 +84,7 @@ export interface SavedGame {
   reheatProgress: string
   particles: Record<string, string>
   unlockedParticles: Record<string, boolean>
+  phase1: SavedPhase1
   stats: GameStats
   settings: {
     autoSave: boolean
@@ -71,6 +107,7 @@ export type MigrationResult =
  * v1 → v2：补齐第0阶段宇宙字段，并把旧的 particles 资源映射为 stringModes。
  * v2 → v3：从通用升级/资源结构迁移到显式子阶段、18 种粒子与理论配置。
  * v3 → v4：宇宙时间由阶段锚点改为随流速累积的显式字段。
+ * v4 → v5：加入第1阶段状态；缺失时由载入校验补默认值。
  */
 export type SaveMigration = (raw: Record<string, unknown>) => Record<string, unknown>
 
@@ -144,6 +181,7 @@ export const SAVE_MIGRATIONS: Record<number, SaveMigration> = {
     else if (phase === '0D' || phase === 'complete') universeTime = UNIVERSE_TIME_SECONDS.reheat
     return { ...raw, version: 4, universeTime }
   },
+  4: (raw) => ({ ...raw, version: 5 }),
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -168,10 +206,218 @@ function readDecimal(
   return { ok: true, value: parsed }
 }
 
+function readSignedDecimal(
+  value: unknown,
+  label: string,
+): { ok: true; value: Decimal } | { ok: false; message: string } {
+  if (typeof value !== 'string' || !isDecimalText(value)) {
+    return { ok: false, message: `${label}格式无效` }
+  }
+  const parsed = D(value)
+  if (parsed.isNan() || !parsed.isFinite()) {
+    return { ok: false, message: `${label}非法` }
+  }
+  return { ok: true, value: parsed }
+}
+
+function readInteger(
+  value: unknown,
+  label: string,
+  min: number,
+  max: number,
+): { ok: true; value: number } | { ok: false; message: string } {
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < min ||
+    value > max
+  ) {
+    return { ok: false, message: `${label}非法` }
+  }
+  return { ok: true, value }
+}
+
+/** 读取第1阶段状态；字段缺失时回落到默认值，非法值则拒绝整份存档。 */
+function readPhase1(
+  raw: unknown,
+  config: GameConfig,
+  phase: Phase,
+): Phase1State | string {
+  const state = createPhase1State(config)
+  const isPhase1 =
+    phase === '1A' || phase === '1B' || phase === '1C' || phase === '1D' || phase === 'complete1'
+  if (raw === undefined || raw === null) {
+    state.entered = isPhase1
+    if (isPhase1) {
+      for (const id of EXCITER_IDS) state.exciters[id] = 1
+    }
+    return state
+  }
+  if (!isRecord(raw)) return '第1阶段数据格式错误'
+
+  if (raw.entered !== undefined && typeof raw.entered !== 'boolean') {
+    return '第1阶段进入状态非法'
+  }
+  state.entered = typeof raw.entered === 'boolean' ? raw.entered : isPhase1
+
+  if (raw.logTime !== undefined) {
+    const parsed = readSignedDecimal(raw.logTime, '第1阶段宇宙时间')
+    if (!parsed.ok) return parsed.message
+    state.logTime = parsed.value
+  }
+  if (raw.n !== undefined) {
+    const parsed = readDecimal(raw.n, '第1阶段 N')
+    if (!parsed.ok) return parsed.message
+    state.n = parsed.value
+  }
+
+  const exciters = raw.exciters
+  if (exciters !== undefined) {
+    if (!isRecord(exciters)) return '激发线数据格式错误'
+    for (const id of EXCITER_IDS) {
+      if (exciters[id] === undefined) continue
+      const parsed = readInteger(exciters[id], `激发线 ${id}`, 0, 1_000_000)
+      if (!parsed.ok) return parsed.message
+      state.exciters[id] = parsed.value
+    }
+  }
+
+  const levelFields: Array<[keyof Phase1State, number, string]> = [
+    ['heatBathLevel', config.phase1.heatBathMaxLevel, '热浴等级'],
+    ['vacuumLevel', config.phase1.vacuumMaxLevel, '真空涨落等级'],
+    ['timeWarpLevel', config.phase1.timeWarpMaxLevel, '时间扭敧等级'],
+    ['higgsLevel', config.phase1.higgsMaxLevel, '希格斯等级'],
+    ['electromagneticLevel', config.phase1.electromagneticMaxLevel, '电磁耦合等级'],
+    ['gluonFieldLevel', config.phase1.gluonFieldMaxLevel, '胶子场等级'],
+    ['fluxTubeLevel', config.phase1.fluxTubeMaxLevel, '流管密度等级'],
+    ['assemblyLevel', config.phase1.assemblyMaxLevel, '装配等级'],
+    ['bindingRecoveryLevel', config.phase1.bindingMaxLevel, '结合能回收等级'],
+    ['stabilizerLevel', config.phase1.stabilizerMaxLevel, '稳定场等级'],
+  ]
+  for (const [field, max, label] of levelFields) {
+    if (raw[field] === undefined) continue
+    const parsed = readInteger(raw[field], label, 0, max)
+    if (!parsed.ok) return parsed.message
+    ;(state[field] as number) = parsed.value
+  }
+
+  const resonances = raw.resonances
+  if (resonances !== undefined) {
+    if (!isRecord(resonances)) return '共振数据格式错误'
+    for (const id of RESONANCE_IDS) {
+      if (resonances[id] === undefined) continue
+      const parsed = readInteger(resonances[id], `共振 ${id}`, 0, 1 + config.phase1.resonanceMaxRefine)
+      if (!parsed.ok) return parsed.message
+      state.resonances[id] = parsed.value
+    }
+  }
+
+  for (const [field, label] of [
+    ['protons', '质子'],
+    ['neutrons', '中子'],
+    ['nucleonsAssembled1C', '1C 装配核子'],
+  ] as const) {
+    if (raw[field] === undefined) continue
+    const parsed = readDecimal(raw[field], label)
+    if (!parsed.ok) return parsed.message
+    state[field] = parsed.value
+  }
+
+  if (raw.ratioControllerUnlocked !== undefined) {
+    if (typeof raw.ratioControllerUnlocked !== 'boolean') return '比例控制器状态非法'
+    state.ratioControllerUnlocked = raw.ratioControllerUnlocked
+  }
+  if (raw.ratioControllerEnabled !== undefined) {
+    if (typeof raw.ratioControllerEnabled !== 'boolean') return '比例控制器开关非法'
+    state.ratioControllerEnabled = raw.ratioControllerEnabled
+  }
+
+  const tuning = raw.tuning
+  if (tuning !== undefined) {
+    if (!isRecord(tuning)) return '调律数据格式错误'
+    for (const id of TUNING_IDS) {
+      if (tuning[id] === undefined) continue
+      const parsed = readInteger(tuning[id], `调律 ${id}`, 0, config.phase1.tuningMaxPerMode)
+      if (!parsed.ok) return parsed.message
+      state.tuning[id] = parsed.value
+    }
+  }
+
+  const automation = raw.automation
+  if (automation !== undefined) {
+    if (!isRecord(automation)) return '自动化数据格式错误'
+    for (const id of PHASE1_AUTOMATION_IDS) {
+      if (automation[id] === undefined) continue
+      if (typeof automation[id] !== 'boolean') return `自动化 ${id} 开关非法`
+      state.automation[id] = automation[id]
+    }
+  }
+
+  const progress = raw.assemblyProgress
+  if (progress !== undefined) {
+    if (!isRecord(progress)) return '装配进度格式错误'
+    for (const kind of ['proton', 'neutron'] as const) {
+      const value = progress[kind]
+      if (value === undefined) continue
+      if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+        return '装配进度非法'
+      }
+      state.assemblyProgress[kind] = value
+    }
+  }
+
+  if (raw.ratioControllerTimer !== undefined) {
+    if (
+      typeof raw.ratioControllerTimer !== 'number' ||
+      !Number.isFinite(raw.ratioControllerTimer) ||
+      raw.ratioControllerTimer < 0
+    ) {
+      return '比例控制器计时非法'
+    }
+    state.ratioControllerTimer = raw.ratioControllerTimer
+  }
+
+  if (isPhase1) {
+    state.entered = true
+    for (const id of EXCITER_IDS) {
+      if (state.exciters[id] < 1) state.exciters[id] = 1
+    }
+  }
+  return state
+}
+
 export function serializeGameState(state: GameState, savedAt: number): SavedGame {
   const particles: Record<string, string> = {}
   for (const [id, value] of Object.entries(state.particles)) {
     particles[id] = value.toString()
+  }
+
+  const p = state.phase1
+  const phase1: SavedPhase1 = {
+    entered: p.entered,
+    logTime: p.logTime.toString(),
+    n: p.n.toString(),
+    exciters: { ...p.exciters },
+    heatBathLevel: p.heatBathLevel,
+    vacuumLevel: p.vacuumLevel,
+    timeWarpLevel: p.timeWarpLevel,
+    higgsLevel: p.higgsLevel,
+    electromagneticLevel: p.electromagneticLevel,
+    resonances: { ...p.resonances },
+    gluonFieldLevel: p.gluonFieldLevel,
+    fluxTubeLevel: p.fluxTubeLevel,
+    assemblyLevel: p.assemblyLevel,
+    bindingRecoveryLevel: p.bindingRecoveryLevel,
+    stabilizerLevel: p.stabilizerLevel,
+    ratioControllerUnlocked: p.ratioControllerUnlocked,
+    ratioControllerEnabled: p.ratioControllerEnabled,
+    protons: p.protons.toString(),
+    neutrons: p.neutrons.toString(),
+    nucleonsAssembled1C: p.nucleonsAssembled1C.toString(),
+    tuning: { ...p.tuning },
+    automation: { ...p.automation },
+    assemblyProgress: { ...p.assemblyProgress },
+    ratioControllerTimer: p.ratioControllerTimer,
   }
 
   return {
@@ -187,6 +433,7 @@ export function serializeGameState(state: GameState, savedAt: number): SavedGame
     reheatProgress: state.reheatProgress.toString(),
     particles,
     unlockedParticles: { ...state.unlockedParticles },
+    phase1,
     stats: { ...state.stats },
     settings: { ...state.settings },
   }
@@ -257,21 +504,32 @@ function readStats(raw: unknown, fallback: GameStats): GameStats | string {
   ) {
     return '游玩时间非法'
   }
-  const firstGroup = raw.firstCompletedGroup
+  const firstGroup = raw.firstCompletedGroup ?? fallback.firstCompletedGroup
   if (firstGroup !== null && typeof firstGroup !== 'string') {
     return '首个完成组格式非法'
   }
-  const completedAt = raw.phase0CompletedAtSeconds
+  const completedAt = raw.phase0CompletedAtSeconds ?? fallback.phase0CompletedAtSeconds
   if (
     completedAt !== null &&
     (typeof completedAt !== 'number' || !Number.isFinite(completedAt) || completedAt < 0)
   ) {
     return '完成时间非法'
   }
+  const phase1CompletedAt =
+    raw.phase1CompletedAtSeconds ?? fallback.phase1CompletedAtSeconds
+  if (
+    phase1CompletedAt !== null &&
+    (typeof phase1CompletedAt !== 'number' ||
+      !Number.isFinite(phase1CompletedAt) ||
+      phase1CompletedAt < 0)
+  ) {
+    return '第1阶段完成时间非法'
+  }
   return {
     playTimeSeconds: playTime,
     firstCompletedGroup: firstGroup,
     phase0CompletedAtSeconds: completedAt,
+    phase1CompletedAtSeconds: phase1CompletedAt,
   }
 }
 
@@ -373,6 +631,10 @@ export function deserializeSave(raw: unknown, config: GameConfig): DeserializeRe
   if (typeof stats === 'string') return invalid(stats)
   state.stats = stats
 
+  const phase1 = readPhase1(data.phase1, config, state.phase)
+  if (typeof phase1 === 'string') return invalid(phase1)
+  state.phase1 = phase1
+
   const rawSettings = data.settings
   if (rawSettings !== undefined) {
     if (!isRecord(rawSettings)) return invalid('设置数据格式错误')
@@ -413,22 +675,25 @@ export function deserializeSave(raw: unknown, config: GameConfig): DeserializeRe
       // 声明完成但库存不足：降级到 0D，避免界面显示虚假完成
       state.phase = '0D'
     } else {
-      state.energy = D(0)
       if (state.stats.phase0CompletedAtSeconds === null) {
         state.stats.phase0CompletedAtSeconds = state.stats.playTimeSeconds
       }
+      if (!state.stats.firstCompletedGroup) {
+        state.stats.firstCompletedGroup = config.particleGroups[0]?.id ?? null
+      }
+      activatePhase1State(state, config)
     }
   }
 
   if (state.phase === '0D' && allParticlesProduced(state, config)) {
     state.phase = 'complete'
-    state.energy = D(0)
     if (state.stats.phase0CompletedAtSeconds === null) {
       state.stats.phase0CompletedAtSeconds = state.stats.playTimeSeconds
     }
     if (!state.stats.firstCompletedGroup) {
       state.stats.firstCompletedGroup = config.particleGroups[0]?.id ?? null
     }
+    activatePhase1State(state, config)
   }
 
   return { ok: true, savedAt, state }

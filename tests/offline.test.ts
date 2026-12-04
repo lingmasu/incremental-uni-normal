@@ -65,7 +65,7 @@ describe('离线收益', () => {
     expect(engine.state.phase).toBe('0D')
   })
 
-  it('载入时若 0D 已满足 18 种粒子条件，补结算为 complete', () => {
+  it('载入时若 0D 已满足 18 种粒子条件，补结算并自动进入 1A', () => {
     const engine = createTestEngine()
     engine.setPhase('0D')
     for (const particle of GAME_CONFIG.particles) {
@@ -76,8 +76,9 @@ describe('离线收益', () => {
     const summary = settleOffline(engine.state, GAME_CONFIG, T0, T0 + 1000)
 
     expect(summary.completedPhase0).toBe(true)
-    expect(engine.state.phase).toBe('complete')
-    expect(engine.state.energy.eq(0)).toBe(true)
+    expect(engine.state.phase).toBe('1A')
+    expect(engine.state.phase1.entered).toBe(true)
+    expect(engine.state.energy.gt(0)).toBe(true)
     expect(engine.state.stats.phase0CompletedAtSeconds).not.toBeNull()
   })
 

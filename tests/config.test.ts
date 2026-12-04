@@ -44,17 +44,21 @@ describe('配置完整性', () => {
     expect(costOf('gluon')).toBe('1.6e12')
   })
 
-  it('阶段顺序为 0A/0B/0C/0D/complete', () => {
+  it('阶段顺序为 0A/0B/0C/0D/complete/1A-1D/complete1', () => {
     expect(GAME_CONFIG.phases.map((phase) => phase.phase)).toEqual(PHASE_ORDER)
     expect(getPhaseInfo(GAME_CONFIG, '0D')?.name).toBe('再加热')
     expect(getPhaseInfo(GAME_CONFIG, 'complete')?.label).toBe('完成')
+    expect(getPhaseInfo(GAME_CONFIG, '1A')?.name).toBe('粒子汤')
+    expect(getPhaseInfo(GAME_CONFIG, 'complete1')?.label).toBe('1✓')
   })
 
   it('粒子与阶段判定函数', () => {
     expect(isParticleId(GAME_CONFIG, 'photon')).toBe(true)
     expect(isParticleId(GAME_CONFIG, 'not-a-particle')).toBe(false)
     expect(isPhase('0C')).toBe(true)
-    expect(isPhase('1A')).toBe(false)
+    expect(isPhase('1A')).toBe(true)
+    expect(isPhase('complete1')).toBe(true)
+    expect(isPhase('2A')).toBe(false)
     expect(isDecimals(2)).toBe(true)
     expect(isDecimals(3)).toBe(true)
     expect(isDecimals(4)).toBe(true)

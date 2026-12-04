@@ -3,9 +3,59 @@
  * 所有价格、产量、阈值均以字符串形式保存的十进制数值表达，避免配置层直接依赖大数实现。
  */
 
-export type Phase = '0A' | '0B' | '0C' | '0D' | 'complete'
+export type Phase =
+  | '0A'
+  | '0B'
+  | '0C'
+  | '0D'
+  | 'complete'
+  | '1A'
+  | '1B'
+  | '1C'
+  | '1D'
+  | 'complete1'
+
+export type Phase0Stage = '0A' | '0B' | '0C' | '0D' | 'complete'
+export type Phase1Stage = '1A' | '1B' | '1C' | '1D'
 
 export type ParticleGroupId = 'G1' | 'G2' | 'G3' | 'G4' | 'G5'
+
+/** 第1阶段四条激发线 */
+export type ExciterId = 'up' | 'down' | 'electron' | 'photon'
+
+/** 第1阶段的 11 种共振粒子（希格斯单列为升级线） */
+export type ResonanceId =
+  | 'electronNeutrino'
+  | 'muon'
+  | 'muonNeutrino'
+  | 'charm'
+  | 'strange'
+  | 'tau'
+  | 'tauNeutrino'
+  | 'bottom'
+  | 'top'
+  | 'W'
+  | 'Z'
+
+/** 振动调律的 17 种弦 */
+export type TuningId =
+  | 'up'
+  | 'down'
+  | 'electron'
+  | 'photon'
+  | 'gluon'
+  | 'higgs'
+  | 'W'
+  | 'Z'
+  | 'electronNeutrino'
+  | 'muonNeutrino'
+  | 'tauNeutrino'
+  | 'muon'
+  | 'tau'
+  | 'charm'
+  | 'strange'
+  | 'bottom'
+  | 'top'
 
 export type ParticleId =
   | 'darkMatter'
@@ -96,6 +146,150 @@ export interface Phase0Config {
   offlineGravityMultiplier: number
 }
 
+/** 第1阶段的全部平衡数值；文档中的占位值集中在这里，流程代码不得写死。 */
+export interface Phase1Config {
+  /** 临时开关：false 时隐藏自动化面板并停止所有自动购买/自动对产生。 */
+  automationEnabled: boolean
+  baseEnergyPerSecond: string
+  nEnergyDivisor: string
+  nEnergyCap: string
+  heavySaturationHalf: string
+  heavySaturationCap: number
+  /** 重粒子自动产生：能量产量 ÷ divisor 个/秒 */
+  heavyAutoDivisor: string
+  darkMatterBonusPerUnit: number
+  darkMatterBonusCapUnits: number
+
+  exciterBaseCost: string
+  exciterCostGrowth: number
+  exciterBaseProduction: string
+  exciterProductionGrowth: number
+
+  heatBathMaxLevel: number
+  heatBathBaseCost: string
+  heatBathCostGrowth: number
+  heatBathProductionMultiplier: number
+
+  vacuumMaxLevel: number
+  vacuumBaseCost: string
+  vacuumCostGrowth: number
+  vacuumEnergyMultiplier: number
+
+  timeWarpMaxLevel: number
+  timeWarpBaseCost: string
+  timeWarpCostGrowth: number
+  timeWarpFlowMultiplier: number
+  timeWarpProductionBonus: number
+
+  higgsMaxLevel: number
+  higgsBaseCost: string
+  higgsCostGrowth: number
+  higgsProductionMultiplier: number
+
+  electromagneticMaxLevel: number
+  electromagneticBaseCost: string
+  electromagneticCostGrowth: number
+  electromagneticProductionBonus: number
+  radiationPressurePerLevel: number
+  radiationHalfSaturation: string
+
+  resonanceBaseCost: Record<ResonanceId, string>
+  resonanceMaxRefine: number
+  resonanceActivationBonus: number
+  resonanceRefineBonus: number
+  resonanceRefineCostMultiplier: number
+  resonanceRefineCostGrowth: number
+
+  gluonFieldMaxLevel: number
+  gluonFieldBaseCost: string
+  gluonFieldCostGrowth: number
+  gluonBaseProduction: string
+  gluonProductionGrowth: number
+  confinementPerLevel: number
+
+  fluxTubeMaxLevel: number
+  fluxTubeBaseCost: string
+  fluxTubeCostGrowth: number
+  fluxTubeSpeedBonus: number
+  fluxTubeGateLevel: number
+  fluxTubeGateN: string
+  fluxTubeGateNucleons: string
+
+  assemblyMaxLevel: number
+  assemblyBaseCost: string
+  assemblyCostGrowth: number
+  assemblyBaseSpeed: number
+  assemblySpeedGrowth: number
+
+  bindingMaxLevel: number
+  bindingBaseCost: string
+  bindingCostGrowth: number
+  bindingRefundPerLevel: number
+  bindingRefundCap: number
+  strangeResonanceRefundBonus: number
+
+  nucleonEnergyCost: string
+  strongForceDiscount: number
+
+  stabilizerMaxLevel: number
+  stabilizerBaseCost: string
+  stabilizerCostGrowth: number
+  stabilizerStabilityPerLevel: number
+  stabilizerWeakPriceMultiplier: number
+
+  weakConversionBaseCost: string
+  weakConversionDiscount: number
+  weakConversionTuningBonus: number
+
+  ratioControllerCost: string
+  ratioControllerInterval: number
+  ratioControllerTolerance: number
+
+  tuningResetCost: string
+  tuningMaxPerMode: number
+  tuningResonancePoints: number
+  tuningGluonPointsPerLevel: number
+  tuningAssembly1CDivisor: number
+  tuningAssembly1CPointsCap: number
+  tuningAssembly1DDivisor: number
+  tuningAssembly1DPointsCap: number
+  tuningStabilizerPointsPerLevel: number
+
+  pairUnlockN: string
+  pairAutoN: string
+  pairPhotonCost: string
+  pairQuarkGain: string
+  pairAutoInterval: number
+  pairAutoMultiplier: number
+
+  timeWarpUnlock: Record<Phase1Stage, number>
+  timeFlowK: Record<Phase1Stage, number>
+  timeThreshold: Record<'1B' | '1C' | '1D', number>
+
+  goal1AN: string
+  goal1BRefines: number
+  goal1CNucleons: string
+  goal1CConfinement: number
+  goal1CTuning: number
+  goal1DNucleons: string
+  goal1DProtons: string
+  goal1DNeutrons: string
+  goal1DStability: number
+  goal1DTuning: number
+
+  autoExciterInterval: number
+  autoSupportInterval: number
+  autoResonanceInterval: number
+  autoHiggsInterval: number
+  auto1CInterval: number
+  auto1CUnlockNucleons: string
+  autoExciterN: string
+  autoSupportN: string
+  autoPairN: string
+  autoRefineN: string
+  autoHiggsN: string
+}
+
 export interface GameConfig {
   schemaVersion: number
   meta: {
@@ -106,6 +300,7 @@ export interface GameConfig {
     temporaryBalance: boolean
   }
   phase0: Phase0Config
+  phase1: Phase1Config
   particles: ParticleDef[]
   particleGroups: ParticleGroupDef[]
   phases: PhaseInfo[]

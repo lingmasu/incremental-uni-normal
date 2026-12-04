@@ -79,7 +79,18 @@ export function validateConfig(config: GameConfig): string[] {
     if (info.name.trim() === '') errors.push(`阶段 ${info.phase} 的名称不能为空`)
     if (info.goal.trim() === '') errors.push(`阶段 ${info.phase} 的目标不能为空`)
   }
-  for (const phase of ['0A', '0B', '0C', '0D', 'complete'] as const) {
+  for (const phase of [
+    '0A',
+    '0B',
+    '0C',
+    '0D',
+    'complete',
+    '1A',
+    '1B',
+    '1C',
+    '1D',
+    'complete1',
+  ] as const) {
     if (!phases.has(phase)) errors.push(`缺少阶段定义：${phase}`)
   }
 
@@ -132,6 +143,82 @@ export function validateConfig(config: GameConfig): string[] {
     errors.push('暗物质单位加成必须在 0～1 之间')
   }
   if (p0.offlineGravityMultiplier < 1) errors.push('引力离线倍率必须 >= 1')
+
+  const p1 = config.phase1
+  if (typeof p1.automationEnabled !== 'boolean') {
+    errors.push('第1阶段自动化开关必须为布尔值')
+  }
+  const p1NumericFields: Array<[string, string | number]> = [
+    ['第1阶段基础能量产量', p1.baseEnergyPerSecond],
+    ['N 能量除数', p1.nEnergyDivisor],
+    ['N 能量上限', p1.nEnergyCap],
+    ['重粒子饱和半程', p1.heavySaturationHalf],
+    ['重粒子自动产生除数', p1.heavyAutoDivisor],
+    ['激发线基础价格', p1.exciterBaseCost],
+    ['激发线基础产量', p1.exciterBaseProduction],
+    ['热浴基础价格', p1.heatBathBaseCost],
+    ['真空涨落基础价格', p1.vacuumBaseCost],
+    ['时间扭敧基础价格', p1.timeWarpBaseCost],
+    ['希格斯基础价格', p1.higgsBaseCost],
+    ['电磁耦合基础价格', p1.electromagneticBaseCost],
+    ['胶子场基础价格', p1.gluonFieldBaseCost],
+    ['流管密度基础价格', p1.fluxTubeBaseCost],
+    ['核子装配基础价格', p1.assemblyBaseCost],
+    ['结合能回收基础价格', p1.bindingBaseCost],
+    ['核子能量成本', p1.nucleonEnergyCost],
+    ['稳定场基础价格', p1.stabilizerBaseCost],
+    ['弱核力转换基础价格', p1.weakConversionBaseCost],
+    ['比例控制器价格', p1.ratioControllerCost],
+    ['调律重置价格', p1.tuningResetCost],
+    ['光子对产生解锁 N', p1.pairUnlockN],
+    ['光子对产生光子成本', p1.pairPhotonCost],
+    ['光子对产生夸克收益', p1.pairQuarkGain],
+    ['自动激发器解锁 N', p1.autoExciterN],
+    ['自动热浴解锁 N', p1.autoSupportN],
+    ['1A 目标 N', p1.goal1AN],
+    ['1C 目标核子', p1.goal1CNucleons],
+    ['1D 目标核子', p1.goal1DNucleons],
+    ['1D 目标质子', p1.goal1DProtons],
+    ['1D 目标中子', p1.goal1DNeutrons],
+  ]
+  for (const [label, value] of p1NumericFields) {
+    const error = checkPositive(label, value)
+    if (error) errors.push(error)
+  }
+
+  const p1IntegerFields: Array<[string, number]> = [
+    ['热浴最大等级', p1.heatBathMaxLevel],
+    ['真空涨落最大等级', p1.vacuumMaxLevel],
+    ['时间扭敧最大等级', p1.timeWarpMaxLevel],
+    ['希格斯最大等级', p1.higgsMaxLevel],
+    ['电磁耦合最大等级', p1.electromagneticMaxLevel],
+    ['共振精炼上限', p1.resonanceMaxRefine],
+    ['胶子场最大等级', p1.gluonFieldMaxLevel],
+    ['流管密度最大等级', p1.fluxTubeMaxLevel],
+    ['核子装配最大等级', p1.assemblyMaxLevel],
+    ['结合能回收最大等级', p1.bindingMaxLevel],
+    ['稳定场最大等级', p1.stabilizerMaxLevel],
+    ['调律单模式上限', p1.tuningMaxPerMode],
+    ['1B 目标精炼数', p1.goal1BRefines],
+  ]
+  for (const [label, value] of p1IntegerFields) {
+    const error = checkPositiveInteger(label, value)
+    if (error) errors.push(error)
+  }
+
+  for (const [label, value] of Object.entries(p1.resonanceBaseCost)) {
+    const error = checkPositive(`共振 ${label} 基础价格`, value)
+    if (error) errors.push(error)
+  }
+  for (const [phase, value] of Object.entries(p1.timeFlowK)) {
+    const error = checkPositive(`第1阶段 ${phase} 时间流速系数`, value)
+    if (error) errors.push(error)
+  }
+  for (const [phase, value] of Object.entries(p1.timeWarpUnlock)) {
+    if (!Number.isInteger(value) || value < 0 || value > p1.timeWarpMaxLevel) {
+      errors.push(`第1阶段 ${phase} 时间扭敧解锁等级非法`)
+    }
+  }
 
   return errors
 }

@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, markRaw, ref, shallowRef } from 'vue'
-import { GAME_CONFIG, type Decimals, type ParticleId, type Phase } from '../config'
-import { GameEngine } from '../game/engine'
+import { GAME_CONFIG, type Decimals, type ExciterId, type ParticleId, type Phase, type ResonanceId, type TuningId } from '../config'
+import { GameEngine, type Phase1SupportId } from '../game/engine'
 import {
   settleOffline,
   shouldShowOfflineSummary,
@@ -10,6 +10,7 @@ import {
 import { DEFAULT_SAVE_KEY, type DeserializeResult } from '../game/save'
 import { SETTINGS_KEY, SaveController, type ImportOutcome } from '../game/saveController'
 import { buildSnapshot, type GameSnapshot } from '../game/snapshot'
+import type { Phase1AutomationId } from '../game/types'
 import { createBrowserSaveStorage } from '../storage/browserStorage'
 import { D } from '../utils/bigNumber'
 
@@ -131,6 +132,72 @@ export const useGameStore = defineStore('game', () => {
 
   function unlockParticle(particleId: ParticleId): void {
     engine.unlockParticle(particleId)
+    publish()
+  }
+
+  function enterPhase1(): void {
+    engine.enterPhase1()
+    lastPhase = engine.state.phase
+    publish()
+  }
+
+  function buyPhase1Exciter(id: ExciterId): void {
+    engine.buyPhase1Exciter(id)
+    publish()
+  }
+
+  function buyPhase1Support(id: Phase1SupportId): void {
+    engine.buyPhase1Support(id)
+    publish()
+  }
+
+  function activateResonance(id: ResonanceId): void {
+    engine.activateResonance(id)
+    publish()
+  }
+
+  function refineResonance(id: ResonanceId): void {
+    engine.refineResonance(id)
+    publish()
+  }
+
+  function pairProduce(multiplier: number): void {
+    engine.pairProduce(multiplier)
+    publish()
+  }
+
+  function assembleNucleon(kind: 'proton' | 'neutron'): void {
+    engine.assembleNucleon(kind)
+    publish()
+  }
+
+  function convertNucleon(from: 'proton' | 'neutron'): void {
+    engine.convertNucleon(from)
+    publish()
+  }
+
+  function buyRatioController(): void {
+    engine.buyRatioController()
+    publish()
+  }
+
+  function setRatioController(enabled: boolean): void {
+    engine.setRatioController(enabled)
+    publish()
+  }
+
+  function allocateTuning(id: TuningId): void {
+    engine.allocateTuning(id)
+    publish()
+  }
+
+  function resetTuning(): void {
+    engine.resetTuning()
+    publish()
+  }
+
+  function setPhase1Automation(id: Phase1AutomationId, enabled: boolean): void {
+    engine.setPhase1Automation(id, enabled)
     publish()
   }
 
@@ -264,6 +331,16 @@ export const useGameStore = defineStore('game', () => {
         Object.entries(engine.state.particles).map(([id, value]) => [id, value.toString()]),
       ),
       unlockedParticles: engine.state.unlockedParticles,
+      phase1: {
+        entered: engine.state.phase1.entered,
+        logTime: engine.state.phase1.logTime.toString(),
+        n: engine.state.phase1.n.toString(),
+        exciters: engine.state.phase1.exciters,
+        resonances: engine.state.phase1.resonances,
+        protons: engine.state.phase1.protons.toString(),
+        neutrons: engine.state.phase1.neutrons.toString(),
+        tuning: engine.state.phase1.tuning,
+      },
       stats: engine.state.stats,
       speed: engine.getSpeedMultiplier(),
     })
@@ -285,6 +362,19 @@ export const useGameStore = defineStore('game', () => {
     startExpansion,
     condenseStringMode,
     unlockParticle,
+    enterPhase1,
+    buyPhase1Exciter,
+    buyPhase1Support,
+    activateResonance,
+    refineResonance,
+    pairProduce,
+    assembleNucleon,
+    convertNucleon,
+    buyRatioController,
+    setRatioController,
+    allocateTuning,
+    resetTuning,
+    setPhase1Automation,
     setDecimals,
     toggleAutoSave,
     saveNow,
