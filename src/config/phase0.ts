@@ -22,6 +22,7 @@ export const PHASE0_CONFIG: Phase0Config = {
   stringModeCostGrowth: 1.15,
   stringModeCap: 18,
   particleUnlockBatch: '1000',
+  particleCompletionBatch: '10000',
   particleAutoProductionDivisor: '2e12',
   reheatRateDivisor: '1.8e11',
   darkMatterBonusPerUnit: 0.00002,
@@ -60,7 +61,7 @@ export const PHASES: PhaseInfo[] = [
     index: 4,
     name: '再加热',
     subtitle: '在基本粒子界面产生全部基本粒子',
-    goal: '按 G1→G5 解锁全部 18 种基本粒子，每种至少 1,000 个。',
+    goal: '按 G1→G5 解锁全部 18 种基本粒子，每种至少 10,000 个。',
   },
   {
     phase: 'complete',

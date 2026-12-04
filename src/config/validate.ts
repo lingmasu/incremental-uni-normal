@@ -109,6 +109,7 @@ export function validateConfig(config: GameConfig): string[] {
     ['空间暴胀价格', p0.inflationCost],
     ['弦模价格', p0.stringModeCost],
     ['粒子解锁批次', p0.particleUnlockBatch],
+    ['再加热完成粒子数', p0.particleCompletionBatch],
     ['粒子自动产生除数', p0.particleAutoProductionDivisor],
     ['再加热进度除数', p0.reheatRateDivisor],
   ]
@@ -173,6 +174,11 @@ export function validateConfig(config: GameConfig): string[] {
     ['光子对产生解锁 N', p1.pairUnlockN],
     ['光子对产生光子成本', p1.pairPhotonCost],
     ['光子对产生夸克收益', p1.pairQuarkGain],
+    ['真空冷却单次推进', p1.vacuumCoolingPerClick],
+    ['真空冷却消耗秒数', p1.vacuumCoolingEnergySeconds],
+    ['真空冷却冷却时间', p1.vacuumCoolingCooldown],
+    ['弱电预热解锁 N', p1.preheatUnlockN],
+    ['弱电预热冷却时间', p1.preheatCooldown],
     ['自动激发器解锁 N', p1.autoExciterN],
     ['自动热浴解锁 N', p1.autoSupportN],
     ['1A 目标 N', p1.goal1AN],
@@ -199,11 +205,17 @@ export function validateConfig(config: GameConfig): string[] {
     ['结合能回收最大等级', p1.bindingMaxLevel],
     ['稳定场最大等级', p1.stabilizerMaxLevel],
     ['调律单模式上限', p1.tuningMaxPerMode],
+    ['真空冷却最大数量级', p1.vacuumCoolingMaxOrders],
+    ['弱电预热注入次数', p1.preheatSteps],
     ['1B 目标精炼数', p1.goal1BRefines],
   ]
   for (const [label, value] of p1IntegerFields) {
     const error = checkPositiveInteger(label, value)
     if (error) errors.push(error)
+  }
+
+  if (!Number.isFinite(p1.preheatCostRatio) || p1.preheatCostRatio <= 0 || p1.preheatCostRatio >= 1) {
+    errors.push('弱电预热成本比例必须在 0～1 之间')
   }
 
   for (const [label, value] of Object.entries(p1.resonanceBaseCost)) {

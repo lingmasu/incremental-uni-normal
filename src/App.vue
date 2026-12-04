@@ -114,6 +114,10 @@ function handleRefineResonance(id: ResonanceId): void {
   store.refineResonance(id)
 }
 
+function handleSelectPreheatTarget(id: ResonanceId): void {
+  store.selectPreheatTarget(id)
+}
+
 function handleAssemble(kind: 'proton' | 'neutron'): void {
   store.assembleNucleon(kind)
 }
@@ -351,6 +355,9 @@ function handleHardReset(): void {
                 @activate-resonance="handleActivateResonance"
                 @refine-resonance="handleRefineResonance"
                 @pair="store.pairProduce($event)"
+                @vacuum-cool="store.vacuumCool()"
+                @select-preheat="handleSelectPreheatTarget"
+                @inject-preheat="store.injectPreheat()"
                 @assemble="handleAssemble"
                 @convert="handleConvert"
                 @buy-ratio-controller="store.buyRatioController()"

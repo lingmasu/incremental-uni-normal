@@ -267,7 +267,7 @@ describe('0D：粒子分组解锁与自动产生', () => {
     expect(engine.state.phase).toBe('0D')
   })
 
-  it('18 种粒子均达到 1 批后自动完成并进入 1A', () => {
+  it('18 种粒子均达到完成阈值后自动完成并进入 1A', () => {
     const engine = enter0D()
     engine.injectResource('energy', '2e13')
     engine.injectResource('stringModes', 18)
@@ -279,13 +279,17 @@ describe('0D：粒子分组解锁与自动产生', () => {
     }
 
     const energyBefore = engine.state.energy
-    engine.simulate(20)
+    engine.simulate(300)
     expect(engine.state.phase).toBe('1A')
     expect(engine.state.phase1.entered).toBe(true)
     expect(engine.state.energy.gte(energyBefore)).toBe(true)
     expect(engine.state.stats.phase0CompletedAtSeconds).not.toBeNull()
     for (const particle of GAME_CONFIG.particles) {
-      expect(engine.state.particles[particle.id].gte(1000)).toBe(true)
+      expect(
+        engine.state.particles[particle.id].gte(
+          GAME_CONFIG.phase0.particleCompletionBatch,
+        ),
+      ).toBe(true)
     }
     expect(engine.getEnergyProduction().gt(0)).toBe(true)
   })

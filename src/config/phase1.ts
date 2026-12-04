@@ -12,13 +12,13 @@ export const PHASE1_CONFIG: Phase1Config = {
   nEnergyCap: '5e6',
   heavySaturationHalf: '9000',
   heavySaturationCap: 0.3,
-  heavyAutoDivisor: '2e9',
+  heavyAutoDivisor: '1e13',
   darkMatterBonusPerUnit: 0.00002,
   darkMatterBonusCapUnits: 10000,
 
   exciterBaseCost: '4e12',
   exciterCostGrowth: 1.6,
-  exciterBaseProduction: '1',
+  exciterBaseProduction: '150',
   exciterProductionGrowth: 1.2,
 
   heatBathMaxLevel: 10,
@@ -34,8 +34,8 @@ export const PHASE1_CONFIG: Phase1Config = {
   timeWarpMaxLevel: 10,
   timeWarpBaseCost: '4e13',
   timeWarpCostGrowth: 2.2,
-  timeWarpFlowMultiplier: 1.4,
-  timeWarpProductionBonus: 0.05,
+  timeWarpFlowMultiplier: 1.3,
+  timeWarpProductionBonus: 0.03,
 
   higgsMaxLevel: 10,
   higgsBaseCost: '1e17',
@@ -130,6 +130,16 @@ export const PHASE1_CONFIG: Phase1Config = {
   pairAutoInterval: 3,
   pairAutoMultiplier: 10,
 
+  vacuumCoolingPerClick: 0.25,
+  vacuumCoolingMaxOrders: 5,
+  vacuumCoolingCooldown: 10,
+  vacuumCoolingEnergySeconds: 10,
+
+  preheatUnlockN: '100000',
+  preheatCostRatio: 0.3,
+  preheatSteps: 10,
+  preheatCooldown: 2,
+
   timeWarpUnlock: {
     '1A': 6,
     '1B': 8,
@@ -137,7 +147,7 @@ export const PHASE1_CONFIG: Phase1Config = {
     '1D': 10,
   },
   timeFlowK: {
-    '1A': 0.002,
+    '1A': 0.0035,
     '1B': 0.0006,
     '1C': 0.0001,
     '1D': 0.0001,

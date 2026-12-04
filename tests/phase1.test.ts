@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { GAME_CONFIG, type Phase } from '../src/config'
 import { D } from '../src/utils/bigNumber'
 import { settleOffline } from '../src/game/offline'
+import { checkPhase1Transition } from '../src/game/phase1'
 import { deserializeSave, serializeGameState } from '../src/game/save'
 import { buildSnapshot } from '../src/game/snapshot'
 import { createTestEngine } from './fixtures'
@@ -122,6 +123,21 @@ describe('第1阶段进入与1A机制', () => {
     expect(snapshot.phase1.tuning.modes).toHaveLength(17)
     expect(snapshot.phase1.automation).toHaveLength(17)
     expect(snapshot.stage.phase).toBe('1A')
+  })
+
+  it('1A 起胶子随重粒子持续产生', () => {
+    const engine = enterPhase1()
+    engine.state.particles.gluon = D(0)
+    expect(engine.getPhase1ParticleRate('gluon').gt(0)).toBe(true)
+    engine.simulate(10, 1)
+    expect(engine.state.particles.gluon.gt(0)).toBe(true)
+  })
+
+  it('1A 激发线产量明显高于重粒子自动产生', () => {
+    const engine = enterPhase1()
+    const upRate = engine.getPhase1ParticleRate('up')
+    const heavyRate = engine.getPhase1ParticleRate('charm')
+    expect(upRate.gt(heavyRate.mul(10))).toBe(true)
   })
 })
 
@@ -302,6 +318,172 @@ describe('第1阶段自动化与比例控制器', () => {
       .toNumber()
     expect(total.eq(2000)).toBe(true)
     expect(diff).toBeLessThanOrEqual(0.05)
+  })
+})
+
+describe('第1阶段1A真空冷却与弱电预热', () => {
+  it('真空冷却每次推进 0.25 个数量级并进入 10 秒冷却', () => {
+    const engine = enterPhase1()
+    engine.state.energy = D('1e30')
+    const p = engine.state.phase1
+    const logBefore = p.logTime
+    const cost = engine.getVacuumCoolingCost()
+
+    expect(engine.canVacuumCool()).toBe(true)
+    expect(engine.vacuumCool()).toBe(true)
+    expect(p.vacuumCoolingUsed).toBeCloseTo(0.25, 10)
+    expect(p.logTime.sub(logBefore).eq(0.25)).toBe(true)
+    expect(p.vacuumCoolingCooldown).toBe(GAME_CONFIG.phase1.vacuumCoolingCooldown)
+    expect(engine.state.energy.eq(D('1e30').sub(cost))).toBe(true)
+    expect(engine.canVacuumCool()).toBe(false)
+
+    engine.simulate(GAME_CONFIG.phase1.vacuumCoolingCooldown + 0.1, 0.5)
+    expect(p.vacuumCoolingCooldown).toBe(0)
+    expect(engine.canVacuumCool()).toBe(true)
+  })
+
+  it('真空冷却在 1A 最多推进 5 个数量级，用尽后不可再用', () => {
+    const engine = enterPhase1()
+    engine.state.energy = D('1e40')
+    const p = engine.state.phase1
+
+    for (let i = 0; i < 20; i += 1) {
+      p.vacuumCoolingCooldown = 0
+      expect(engine.vacuumCool()).toBe(true)
+    }
+    expect(p.vacuumCoolingUsed).toBe(GAME_CONFIG.phase1.vacuumCoolingMaxOrders)
+    p.vacuumCoolingCooldown = 0
+    expect(engine.canVacuumCool()).toBe(false)
+    expect(engine.vacuumCool()).toBe(false)
+  })
+
+  it('弱电预热在 N≥100,000 解锁，0% 可重选目标、注入后锁定', () => {
+    const engine = enterPhase1()
+    engine.state.energy = D('1e30')
+    const p = engine.state.phase1
+
+    p.n = D('99999')
+    expect(engine.canSelectPreheatTarget('charm')).toBe(false)
+    p.n = D(GAME_CONFIG.phase1.preheatUnlockN)
+    expect(engine.canSelectPreheatTarget('charm')).toBe(true)
+
+    expect(engine.selectPreheatTarget('charm')).toBe(true)
+    expect(p.preheatTarget).toBe('charm')
+    // 进度为 0 时允许重选。
+    expect(engine.selectPreheatTarget('strange')).toBe(true)
+    expect(p.preheatTarget).toBe('strange')
+    expect(engine.selectPreheatTarget('charm')).toBe(true)
+
+    expect(engine.injectPreheat()).toBe(true)
+    expect(p.preheatProgress).toBeCloseTo(0.1, 10)
+    expect(engine.canSelectPreheatTarget('strange')).toBe(false)
+  })
+
+  it('弱电预热总成本为激活费 30%，分 10 次注入', () => {
+    const engine = enterPhase1()
+    const p = engine.state.phase1
+    p.n = D(GAME_CONFIG.phase1.preheatUnlockN)
+    p.preheatTarget = 'charm'
+
+    const total = engine.getPreheatTotalCost('charm')
+    const step = engine.getPreheatStepCost('charm')
+    expect(
+      total.eq(D(GAME_CONFIG.phase1.resonanceBaseCost.charm).mul(0.3)),
+    ).toBe(true)
+    expect(step.mul(GAME_CONFIG.phase1.preheatSteps).eq(total)).toBe(true)
+
+    engine.state.energy = total.mul(3)
+    const energyBefore = engine.state.energy
+    for (let i = 0; i < GAME_CONFIG.phase1.preheatSteps; i += 1) {
+      p.preheatCooldown = 0
+      expect(engine.injectPreheat()).toBe(true)
+    }
+    expect(p.preheatProgress).toBe(1)
+    expect(
+      energyBefore.sub(engine.state.energy).div(total).toNumber(),
+    ).toBeCloseTo(1, 6)
+    expect(engine.canInjectPreheat()).toBe(false)
+  })
+
+  it('预热满 100% 进入 1B：目标共振免费激活且不发放爆发', () => {
+    const engine = enterPhase1()
+    engine.state.energy = D('1e30')
+    const p = engine.state.phase1
+    p.n = D(GAME_CONFIG.phase1.preheatUnlockN)
+    p.preheatTarget = 'charm'
+    p.preheatProgress = 1
+
+    // 满足 1A 退出条件。
+    p.n = D(GAME_CONFIG.phase1.goal1AN)
+    p.logTime = D(GAME_CONFIG.phase1.timeThreshold['1B'])
+    const energyBefore = engine.state.energy
+    const upBefore = engine.state.particles.up
+    const downBefore = engine.state.particles.down
+
+    expect(checkPhase1Transition(engine.state, GAME_CONFIG)).toBe('1B')
+    expect(p.resonances.charm).toBe(1)
+    expect(engine.state.energy.eq(energyBefore)).toBe(true)
+    expect(engine.state.particles.up.eq(upBefore)).toBe(true)
+    expect(engine.state.particles.down.eq(downBefore)).toBe(true)
+  })
+
+  it('预热未满 100% 进入 1B：全额返还已投入能量且不预激活', () => {
+    const engine = enterPhase1()
+    const p = engine.state.phase1
+    p.n = D(GAME_CONFIG.phase1.preheatUnlockN)
+    p.preheatTarget = 'charm'
+
+    const total = engine.getPreheatTotalCost('charm')
+    engine.state.energy = total.mul(3)
+    const energyBefore = engine.state.energy
+    for (let i = 0; i < 3; i += 1) {
+      p.preheatCooldown = 0
+      expect(engine.injectPreheat()).toBe(true)
+    }
+    expect(p.preheatProgress).toBeCloseTo(0.3, 10)
+
+    p.n = D(GAME_CONFIG.phase1.goal1AN)
+    p.logTime = D(GAME_CONFIG.phase1.timeThreshold['1B'])
+    expect(checkPhase1Transition(engine.state, GAME_CONFIG)).toBe('1B')
+    expect(p.resonances.charm).toBe(0)
+    expect(p.preheatTarget).toBeNull()
+    expect(p.preheatProgress).toBe(0)
+    // 3 次注入恰好是总成本的 30%，全部返还后回到投入前。
+    expect(engine.state.energy.eq(energyBefore)).toBe(true)
+  })
+
+  it('冷却与预热字段可存档往返，旧存档缺省为 0/null', () => {
+    const engine = enterPhase1()
+    engine.state.phase1.vacuumCoolingUsed = 1.25
+    engine.state.phase1.vacuumCoolingCooldown = 4
+    engine.state.phase1.preheatTarget = 'top'
+    engine.state.phase1.preheatProgress = 0.4
+    engine.state.phase1.preheatCooldown = 1.5
+
+    const raw = serializeGameState(engine.state, 1000)
+    const loaded = deserializeSave(JSON.parse(JSON.stringify(raw)), GAME_CONFIG)
+    expect(loaded.ok).toBe(true)
+    if (!loaded.ok) return
+    expect(loaded.state.phase1.vacuumCoolingUsed).toBe(1.25)
+    expect(loaded.state.phase1.vacuumCoolingCooldown).toBe(4)
+    expect(loaded.state.phase1.preheatTarget).toBe('top')
+    expect(loaded.state.phase1.preheatProgress).toBe(0.4)
+    expect(loaded.state.phase1.preheatCooldown).toBe(1.5)
+
+    const legacy = JSON.parse(JSON.stringify(raw))
+    delete legacy.phase1.vacuumCoolingUsed
+    delete legacy.phase1.vacuumCoolingCooldown
+    delete legacy.phase1.preheatTarget
+    delete legacy.phase1.preheatProgress
+    delete legacy.phase1.preheatCooldown
+    const legacyLoaded = deserializeSave(legacy, GAME_CONFIG)
+    expect(legacyLoaded.ok).toBe(true)
+    if (!legacyLoaded.ok) return
+    expect(legacyLoaded.state.phase1.vacuumCoolingUsed).toBe(0)
+    expect(legacyLoaded.state.phase1.vacuumCoolingCooldown).toBe(0)
+    expect(legacyLoaded.state.phase1.preheatTarget).toBeNull()
+    expect(legacyLoaded.state.phase1.preheatProgress).toBe(0)
+    expect(legacyLoaded.state.phase1.preheatCooldown).toBe(0)
   })
 })
 

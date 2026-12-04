@@ -167,7 +167,7 @@ describe('存档序列化与校验', () => {
     engine.setPhase('0D')
     for (const particle of GAME_CONFIG.particles) {
       engine.state.unlockedParticles[particle.id] = true
-      engine.state.particles[particle.id] = D(1000)
+      engine.state.particles[particle.id] = D(GAME_CONFIG.phase0.particleCompletionBatch)
     }
     engine.state.energy = D('987654321')
     const raw = serializeGameState(engine.state, T0)

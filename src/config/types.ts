@@ -132,8 +132,10 @@ export interface Phase0Config {
   stringModeCostGrowth: number
   /** 弦模累计上限（17 种标准模型粒子 + 暗物质） */
   stringModeCap: number
-  /** 完成判定与自动产生使用的批次大小（1 批 = 1,000 个，解锁时不直接赠送） */
+  /** 自动产生使用的批次大小（1 批 = 1,000 个，解锁时不直接赠送） */
   particleUnlockBatch: string
+  /** 再加热完成所需的每种粒子库存；高于自动产生批次 */
+  particleCompletionBatch: string
   /** 粒子自动产生速率 = 能量产量 ÷ divisor × 批次大小 */
   particleAutoProductionDivisor: string
   /** 0C 再加热进度速率 = v ÷ divisor */
@@ -261,6 +263,24 @@ export interface Phase1Config {
   pairQuarkGain: string
   pairAutoInterval: number
   pairAutoMultiplier: number
+
+  /** 1A 真空冷却：每次点击推进的宇宙时间数量级 */
+  vacuumCoolingPerClick: number
+  /** 1A 真空冷却最多推进的数量级 */
+  vacuumCoolingMaxOrders: number
+  /** 真空冷却按钮的冷却秒数 */
+  vacuumCoolingCooldown: number
+  /** 真空冷却消耗的当前能量产量秒数 */
+  vacuumCoolingEnergySeconds: number
+
+  /** 弱电预热解锁所需的 N */
+  preheatUnlockN: string
+  /** 预热总成本占目标共振激活费的比例 */
+  preheatCostRatio: number
+  /** 预热注入次数；每次推进 1 / steps */
+  preheatSteps: number
+  /** 预热注入冷却秒数 */
+  preheatCooldown: number
 
   timeWarpUnlock: Record<Phase1Stage, number>
   timeFlowK: Record<Phase1Stage, number>

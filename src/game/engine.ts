@@ -53,6 +53,8 @@ import {
   getPhase1ParticleRate,
   getPhase1Progress,
   getPhase1TimeFlowK,
+  getPreheatStepCost,
+  getPreheatTotalCost,
   getRawStability,
   getTimeThresholdForPhase,
   getTimeWarpMaxForPhase,
@@ -763,6 +765,85 @@ export class GameEngine {
     return pairProduce(this.state, this.config, multiplier)
   }
 
+  getVacuumCoolingCost(): Decimal {
+    return getPhase1EnergyProduction(this.state, this.config).mul(
+      this.config.phase1.vacuumCoolingEnergySeconds,
+    )
+  }
+
+  canVacuumCool(): boolean {
+    if (this.state.phase !== '1A') return false
+    const p = this.state.phase1
+    if (p.vacuumCoolingUsed >= this.config.phase1.vacuumCoolingMaxOrders) return false
+    if (p.vacuumCoolingCooldown > 0) return false
+    return this.state.energy.gte(this.getVacuumCoolingCost())
+  }
+
+  vacuumCool(): boolean {
+    if (!this.canVacuumCool()) return false
+    const p = this.state.phase1
+    const p1 = this.config.phase1
+    const cost = this.getVacuumCoolingCost()
+    this.state.energy = this.state.energy.sub(cost)
+
+    const nextUsed = Math.min(
+      p1.vacuumCoolingMaxOrders,
+      p.vacuumCoolingUsed + p1.vacuumCoolingPerClick,
+    )
+    const gain = Math.max(0, nextUsed - p.vacuumCoolingUsed)
+    p.vacuumCoolingUsed = nextUsed
+    p.logTime = p.logTime.add(D(gain))
+    p.vacuumCoolingCooldown = p1.vacuumCoolingCooldown
+    checkPhase1Transition(this.state, this.config)
+    return true
+  }
+
+  getPreheatTotalCost(id: ResonanceId): Decimal {
+    return getPreheatTotalCost(this.config, id)
+  }
+
+  getPreheatStepCost(id: ResonanceId): Decimal {
+    return getPreheatStepCost(this.config, id)
+  }
+
+  canSelectPreheatTarget(id: ResonanceId): boolean {
+    if (this.state.phase !== '1A') return false
+    if (!RESONANCE_IDS.includes(id)) return false
+    const p = this.state.phase1
+    if (p.n.lt(this.config.phase1.preheatUnlockN)) return false
+    return p.preheatProgress <= 0
+  }
+
+  selectPreheatTarget(id: ResonanceId): boolean {
+    if (!this.canSelectPreheatTarget(id)) return false
+    this.state.phase1.preheatTarget = id
+    return true
+  }
+
+  canInjectPreheat(): boolean {
+    if (this.state.phase !== '1A') return false
+    const p = this.state.phase1
+    if (!p.preheatTarget) return false
+    if (p.n.lt(this.config.phase1.preheatUnlockN)) return false
+    if (p.preheatProgress >= 1) return false
+    if (p.preheatCooldown > 0) return false
+    return this.state.energy.gte(this.getPreheatStepCost(p.preheatTarget))
+  }
+
+  injectPreheat(): boolean {
+    if (!this.canInjectPreheat()) return false
+    const p = this.state.phase1
+    const target = p.preheatTarget
+    if (!target) return false
+
+    this.state.energy = this.state.energy.sub(this.getPreheatStepCost(target))
+    const steps = this.config.phase1.preheatSteps
+    const done = Math.min(steps, Math.round(p.preheatProgress * steps) + 1)
+    p.preheatProgress = done / steps
+    p.preheatCooldown = done >= steps ? 0 : this.config.phase1.preheatCooldown
+    return true
+  }
+
   assembleNucleon(kind: 'proton' | 'neutron'): boolean {
     return tryAssembleNucleon(this.state, this.config, kind)
   }
@@ -1048,7 +1129,7 @@ export class GameEngine {
 
     // complete: 补齐全部粒子，避免结算界面显示未完成状态
     this.unlockAllParticles()
-    const batch = D(this.config.phase0.particleUnlockBatch)
+    const batch = D(this.config.phase0.particleCompletionBatch)
     for (const particle of this.config.particles) {
       this.state.unlockedParticles[particle.id] = true
       this.state.particles[particle.id] = max(

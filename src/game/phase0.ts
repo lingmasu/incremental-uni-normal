@@ -167,7 +167,7 @@ export function getCosmicScale(state: GameState, config: GameConfig): Decimal {
 }
 
 export function allParticlesProduced(state: GameState, config: GameConfig): boolean {
-  const batch = D(config.phase0.particleUnlockBatch)
+  const batch = D(config.phase0.particleCompletionBatch)
   return config.particles.every(
     (particle) =>
       state.unlockedParticles[particle.id] &&

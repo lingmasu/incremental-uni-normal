@@ -142,6 +142,11 @@ export function createPhase1State(
     entered,
     logTime: D(-32),
     n: dZero(),
+    vacuumCoolingUsed: 0,
+    vacuumCoolingCooldown: 0,
+    preheatTarget: null,
+    preheatProgress: 0,
+    preheatCooldown: 0,
     exciters: {
       up: entered ? 1 : 0,
       down: entered ? 1 : 0,
@@ -182,6 +187,11 @@ export function preparePhase1State(state: GameState): void {
     if (p.exciters[id] < 1) p.exciters[id] = 1
   }
   p.logTime = D(-32)
+  p.vacuumCoolingUsed = 0
+  p.vacuumCoolingCooldown = 0
+  p.preheatTarget = null
+  p.preheatProgress = 0
+  p.preheatCooldown = 0
   const carried = (state.particles.up ?? dZero())
     .add(state.particles.down ?? dZero())
     .add(state.particles.electron ?? dZero())
@@ -341,11 +351,16 @@ export function getPhase1GluonRate(
 ): Decimal {
   const p = state.phase1
   if (!p.entered || !isPhase1Phase(state.phase)) return dZero()
-  if (p.gluonFieldLevel < 1) return dZero()
   const p1 = config.phase1
-  return D(p1.gluonBaseProduction)
-    .mul(pow(p1.gluonProductionGrowth, p.gluonFieldLevel - 1))
-    .mul(D(1).add(D(0.05).mul(p.tuning.gluon)))
+  // 胶子从进入第1阶段起随重粒子自动产生；胶子场等级在此基础上追加产量。
+  const baseline = getPhase1HeavyRate(state, config)
+  const field =
+    p.gluonFieldLevel < 1
+      ? dZero()
+      : D(p1.gluonBaseProduction).mul(
+          pow(p1.gluonProductionGrowth, p.gluonFieldLevel - 1),
+        )
+  return baseline.add(field).mul(D(1).add(D(0.05).mul(p.tuning.gluon)))
 }
 
 export function getPhase1HeavyRate(
@@ -354,6 +369,24 @@ export function getPhase1HeavyRate(
 ): Decimal {
   if (!state.phase1.entered || !isPhase1Phase(state.phase)) return dZero()
   return getPhase1EnergyProduction(state, config).div(config.phase1.heavyAutoDivisor)
+}
+
+/** 弱电预热总成本：目标共振激活费 × 配置比例。 */
+export function getPreheatTotalCost(
+  config: GameConfig,
+  resonanceId: ResonanceId,
+): Decimal {
+  return D(config.phase1.resonanceBaseCost[resonanceId]).mul(
+    config.phase1.preheatCostRatio,
+  )
+}
+
+/** 弱电预热单次注入成本：总成本 ÷ 注入次数。 */
+export function getPreheatStepCost(
+  config: GameConfig,
+  resonanceId: ResonanceId,
+): Decimal {
+  return getPreheatTotalCost(config, resonanceId).div(config.phase1.preheatSteps)
 }
 
 export function getPhase1ParticleRate(
@@ -629,6 +662,33 @@ export function getTimeThresholdForPhase(
   return null
 }
 
+/**
+ * 1A → 1B 时结算弱电预热：
+ * - 100%：目标共振免费激活，不发放爆发，正常计入 11 个激活目标；
+ * - 未满 100%：返还已投入能量，不触发预激活。
+ */
+function applyPreheatOnPhase1B(state: GameState, config: GameConfig): void {
+  const p = state.phase1
+  const target = p.preheatTarget
+  if (!target) {
+    p.preheatProgress = 0
+    p.preheatCooldown = 0
+    return
+  }
+
+  if (p.preheatProgress >= 1) {
+    if ((p.resonances[target] ?? 0) < 1) {
+      p.resonances[target] = 1
+    }
+  } else if (p.preheatProgress > 0) {
+    const refund = getPreheatTotalCost(config, target).mul(p.preheatProgress)
+    state.energy = state.energy.add(refund)
+    p.preheatTarget = null
+    p.preheatProgress = 0
+  }
+  p.preheatCooldown = 0
+}
+
 /** 检查并执行第1阶段切换；返回新阶段或 null。 */
 export function checkPhase1Transition(
   state: GameState,
@@ -645,6 +705,7 @@ export function checkPhase1Transition(
       getHeatBalanceGap(state) <= 1
     ) {
       state.phase = '1B'
+      applyPreheatOnPhase1B(state, config)
       return '1B'
     }
     return null
@@ -844,6 +905,9 @@ export function advancePhase1(
   const p = state.phase1
   if (!p.entered || !isPhase1Phase(state.phase)) return
   if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) return
+
+  p.vacuumCoolingCooldown = Math.max(0, p.vacuumCoolingCooldown - dtSeconds)
+  p.preheatCooldown = Math.max(0, p.preheatCooldown - dtSeconds)
 
   let energyRate = getPhase1EnergyProduction(state, config)
   if (options.offline) {

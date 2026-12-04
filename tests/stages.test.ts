@@ -43,7 +43,7 @@ describe('第0阶段状态机', () => {
         expect(engine.unlockParticle(particleId), particleId).toBe(true)
       }
     }
-    engine.simulate(20)
+    engine.simulate(300)
     expect(engine.state.phase).toBe('1A')
     expect(engine.state.phase1.entered).toBe(true)
   })
@@ -86,7 +86,7 @@ describe('第0阶段状态机', () => {
       }
     }
 
-    engine.simulate(20)
+    engine.simulate(300)
     expect(engine.state.phase).toBe('1A')
     expect(engine.state.phase1.entered).toBe(true)
     expect(engine.state.stats.firstCompletedGroup).toBe('G1')

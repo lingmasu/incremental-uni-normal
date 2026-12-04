@@ -70,7 +70,7 @@ describe('离线收益', () => {
     engine.setPhase('0D')
     for (const particle of GAME_CONFIG.particles) {
       engine.state.unlockedParticles[particle.id] = true
-      engine.state.particles[particle.id] = D(1000)
+      engine.state.particles[particle.id] = D(GAME_CONFIG.phase0.particleCompletionBatch)
     }
 
     const summary = settleOffline(engine.state, GAME_CONFIG, T0, T0 + 1000)

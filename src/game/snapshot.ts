@@ -11,6 +11,7 @@ import { getParticleGroupDef, getPhaseInfo } from '../config'
 import { D, formatNumber, type Decimal } from '../utils/bigNumber'
 import type { GameEngine, Phase1SupportId } from './engine'
 import {
+  RESONANCE_IDS,
   TUNING_MODES,
   getHeavySaturationBonus,
   getPhase1DarkMatterMultiplier,
@@ -229,6 +230,38 @@ export interface Phase1Snapshot {
     canPair100: boolean
     autoUnlocked: boolean
   }
+  cooling: {
+    unlocked: boolean
+    used: number
+    max: number
+    remaining: number
+    perClick: number
+    cost: string
+    cooldown: number
+    canUse: boolean
+  }
+  preheat: {
+    unlocked: boolean
+    target: ResonanceId | null
+    targetName: string | null
+    targetSymbol: string | null
+    progress: number
+    progressPercent: string
+    steps: number
+    stepCost: string
+    totalCost: string
+    cooldown: number
+    canSelect: boolean
+    canInject: boolean
+    completed: boolean
+    options: Array<{
+      id: ResonanceId
+      name: string
+      symbol: string
+      activationCost: string
+      totalCost: string
+    }>
+  }
   assembly: {
     unlocked: boolean
     totalNucleons: string
@@ -291,7 +324,7 @@ const PHASE1_SUPPORT_META: Record<
   vacuum: { name: '真空涨落', description: '每级使能量产量 ×1.5。' },
   timeWarp: {
     name: '时间扭敧',
-    description: '每级时间流速 ×1.4，并使全局产量 +5%。',
+    description: '每级时间流速 ×1.3，并使全局产量 +3%。',
   },
   higgs: { name: '希格斯耦合', description: '每级使四条激发线粒子产量 ×1.8。' },
   electromagnetic: {
@@ -404,7 +437,7 @@ function buildEventHint(engine: GameEngine): string | null {
     case '0D':
       return '按 G1→G5 依次解锁；每种消耗 1 弦模，解锁后从 0 开始自动产生。'
     case 'complete':
-      return '18 种基本粒子已产生，再加热自动完成。粒子库存已保存，等待第 1 阶段。'
+      return '18 种基本粒子已产生，再加热自动完成。粒子库存与能量已保留，自动进入第 1 阶段。'
     case '1A':
       return '积累 u/d/e 使 N 达到 200,000，并把四条激发线等级拉平以触发热平衡。'
     case '1B':
@@ -820,6 +853,55 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
       canPair100: engine.canPairProduce(100),
       autoUnlocked: engine.isPhase1AutomationUnlocked('pairProduction'),
     },
+    cooling: {
+      unlocked: state.phase === '1A',
+      used: phase1State.vacuumCoolingUsed,
+      max: config.phase1.vacuumCoolingMaxOrders,
+      remaining: Math.max(
+        0,
+        config.phase1.vacuumCoolingMaxOrders - phase1State.vacuumCoolingUsed,
+      ),
+      perClick: config.phase1.vacuumCoolingPerClick,
+      cost: f(engine.getVacuumCoolingCost()),
+      cooldown: phase1State.vacuumCoolingCooldown,
+      canUse: engine.canVacuumCool(),
+    },
+    preheat: (() => {
+      const target = phase1State.preheatTarget
+      const targetDef = target
+        ? config.particles.find((particle) => particle.id === target)
+        : undefined
+      return {
+        unlocked:
+          state.phase === '1A' &&
+          phase1State.n.gte(config.phase1.preheatUnlockN),
+        target,
+        targetName: targetDef?.name ?? null,
+        targetSymbol: targetDef?.symbol ?? null,
+        progress: phase1State.preheatProgress,
+        progressPercent: pct(phase1State.preheatProgress),
+        steps: config.phase1.preheatSteps,
+        stepCost: target ? f(engine.getPreheatStepCost(target)) : '0',
+        totalCost: target ? f(engine.getPreheatTotalCost(target)) : '0',
+        cooldown: phase1State.preheatCooldown,
+        canSelect:
+          state.phase === '1A' &&
+          phase1State.n.gte(config.phase1.preheatUnlockN) &&
+          phase1State.preheatProgress <= 0,
+        canInject: engine.canInjectPreheat(),
+        completed: phase1State.preheatProgress >= 1,
+        options: RESONANCE_IDS.map((id) => {
+          const def = config.particles.find((particle) => particle.id === id)
+          return {
+            id,
+            name: def?.name ?? id,
+            symbol: def?.symbol ?? id,
+            activationCost: f(D(config.phase1.resonanceBaseCost[id])),
+            totalCost: f(engine.getPreheatTotalCost(id)),
+          }
+        }),
+      }
+    })(),
     assembly: {
       unlocked: state.phase === '1C' || state.phase === '1D' || state.phase === 'complete1',
       totalNucleons: f(engine.getTotalNucleons()),

@@ -44,6 +44,16 @@ export interface Phase1State {
   logTime: Decimal
   /** 累计 N：只累计 u/d/e 的产量，不扣减装配消耗 */
   n: Decimal
+  /** 1A 真空冷却已推进的宇宙时间数量级 */
+  vacuumCoolingUsed: number
+  /** 真空冷却剩余秒数 */
+  vacuumCoolingCooldown: number
+  /** 弱电预热目标；null 表示尚未选择 */
+  preheatTarget: ResonanceId | null
+  /** 弱电预热进度 0～1 */
+  preheatProgress: number
+  /** 弱电预热注入剩余冷却秒数 */
+  preheatCooldown: number
   exciters: Record<ExciterId, number>
   heatBathLevel: number
   vacuumLevel: number

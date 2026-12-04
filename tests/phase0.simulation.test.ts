@@ -7,7 +7,7 @@ import { createTestEngine } from './fixtures'
  * 用于锁定第0阶段占位数值的整体节奏，防止价格或产量改动导致流程失衡。
  */
 describe('第0阶段正常速度时长模拟', () => {
-  it('贪心策略下总耗时约 7～9 分钟', () => {
+  it('贪心策略下总耗时约 10～12 分钟', () => {
     const engine = createTestEngine()
     const p0 = GAME_CONFIG.phase0
     const CAP = 900
@@ -98,9 +98,9 @@ describe('第0阶段正常速度时长模拟', () => {
     expect(durations['0B']).toBeLessThan(165)
     expect(durations['0C']).toBeGreaterThan(95)
     expect(durations['0C']).toBeLessThan(145)
-    expect(durations['0D']).toBeGreaterThan(95)
-    expect(durations['0D']).toBeLessThan(220)
-    expect(durations.total).toBeGreaterThan(360)
-    expect(durations.total).toBeLessThan(540)
+    expect(durations['0D']).toBeGreaterThan(280)
+    expect(durations['0D']).toBeLessThan(430)
+    expect(durations.total).toBeGreaterThan(560)
+    expect(durations.total).toBeLessThan(740)
   })
 })

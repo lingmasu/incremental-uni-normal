@@ -166,6 +166,21 @@ export const useGameStore = defineStore('game', () => {
     publish()
   }
 
+  function vacuumCool(): void {
+    engine.vacuumCool()
+    publish()
+  }
+
+  function selectPreheatTarget(id: ResonanceId): void {
+    engine.selectPreheatTarget(id)
+    publish()
+  }
+
+  function injectPreheat(): void {
+    engine.injectPreheat()
+    publish()
+  }
+
   function assembleNucleon(kind: 'proton' | 'neutron'): void {
     engine.assembleNucleon(kind)
     publish()
@@ -368,6 +383,9 @@ export const useGameStore = defineStore('game', () => {
     activateResonance,
     refineResonance,
     pairProduce,
+    vacuumCool,
+    selectPreheatTarget,
+    injectPreheat,
     assembleNucleon,
     convertNucleon,
     buyRatioController,

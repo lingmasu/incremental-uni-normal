@@ -16,6 +16,9 @@ const emit = defineEmits<{
   (event: 'activate-resonance', id: ResonanceId): void
   (event: 'refine-resonance', id: ResonanceId): void
   (event: 'pair', multiplier: number): void
+  (event: 'vacuum-cool'): void
+  (event: 'select-preheat', id: ResonanceId): void
+  (event: 'inject-preheat'): void
   (event: 'assemble', kind: 'proton' | 'neutron'): void
   (event: 'convert', from: 'proton' | 'neutron'): void
   (event: 'buy-ratio-controller'): void
@@ -180,6 +183,103 @@ function pairCan(multiplier: number): boolean {
           ×{{ multiplier }}
         </button>
       </div>
+
+      <template v-if="is1A">
+        <div class="section-title">
+          <h4>真空冷却</h4>
+          <span class="muted">
+            主动推进宇宙时间 · 1A 内最多 {{ phase1.cooling.max }} 个数量级
+          </span>
+        </div>
+        <div class="cooling-card">
+          <div class="cooling-info">
+            <span class="muted">
+              已推进 {{ phase1.cooling.used.toFixed(2) }} / {{ phase1.cooling.max }} 个数量级 ·
+              每次 +{{ phase1.cooling.perClick }}
+            </span>
+            <span class="muted">单次消耗 {{ phase1.cooling.cost }} Eₚ（10 秒当前产量）</span>
+          </div>
+          <button
+            type="button"
+            class="mini-button"
+            :disabled="!phase1.cooling.canUse"
+            @click="emit('vacuum-cool')"
+          >
+            {{
+              phase1.cooling.cooldown > 0
+                ? `冷却 ${phase1.cooling.cooldown.toFixed(1)}s`
+                : phase1.cooling.remaining <= 0
+                  ? '已拉满'
+                  : '真空冷却'
+            }}
+          </button>
+        </div>
+      </template>
+
+      <template v-if="is1A">
+        <div class="section-title">
+          <h4>弱电预热</h4>
+          <span class="muted">
+            满 100% 后进入 1B 免费激活所选共振 · 不发放爆发
+          </span>
+        </div>
+        <div class="preheat-card">
+          <p v-if="!phase1.preheat.unlocked" class="mini-line">
+            N ≥ 100,000 后开放。预热不发放爆发奖励；未满 100% 进入 1B 时全额返还已投入能量。
+          </p>
+          <template v-else>
+            <div class="preheat-head">
+              <span class="muted">
+                目标：{{ phase1.preheat.targetName ?? '未选择' }}
+                <template v-if="phase1.preheat.target">（{{ phase1.preheat.targetSymbol }}）</template>
+              </span>
+              <span class="muted">
+                {{ phase1.preheat.progressPercent }} · 单次 {{ phase1.preheat.stepCost }} Eₚ
+              </span>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" :style="{ width: phase1.preheat.progressPercent }"></div>
+            </div>
+            <div v-if="!phase1.preheat.target || phase1.preheat.progress <= 0" class="preheat-options">
+              <button
+                v-for="option in phase1.preheat.options"
+                :key="option.id"
+                type="button"
+                class="tuning-chip"
+                :class="{ selected: option.id === phase1.preheat.target }"
+                :disabled="!phase1.preheat.canSelect"
+                @click="emit('select-preheat', option.id)"
+              >
+                <span class="mini-symbol">{{ option.symbol }}</span>
+                <span class="tuning-name">{{ option.name }}</span>
+                <span class="muted">{{ option.totalCost }} Eₚ</span>
+              </button>
+            </div>
+            <div class="preheat-actions">
+              <button
+                type="button"
+                class="mini-button"
+                :disabled="!phase1.preheat.canInject"
+                @click="emit('inject-preheat')"
+              >
+                {{
+                  phase1.preheat.completed
+                    ? '预热完成'
+                    : phase1.preheat.cooldown > 0
+                      ? `注入冷却 ${phase1.preheat.cooldown.toFixed(1)}s`
+                      : `注入 ${(100 / phase1.preheat.steps).toFixed(0)}%`
+                }}
+              </button>
+              <span v-if="phase1.preheat.completed" class="mini-line ok-text">
+                满 100%：进入 1B 时免费激活，不发放爆发。
+              </span>
+              <span v-else-if="phase1.preheat.progress > 0" class="mini-line">
+                已注入后目标锁定；未满 100% 进入 1B 将全额返还。
+              </span>
+            </div>
+          </template>
+        </div>
+      </template>
 
       <div class="section-title">
         <h4>升级线</h4>
@@ -585,6 +685,69 @@ function pairCan(multiplier: number): boolean {
 .pair-row,
 .weak-row,
 .ratio-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.cooling-card,
+.preheat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(120, 160, 255, 0.16);
+  background: rgba(14, 22, 42, 0.52);
+}
+
+.cooling-info {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+}
+
+.cooling-card .mini-button {
+  align-self: flex-start;
+}
+
+.preheat-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  font-size: 0.74rem;
+}
+
+.progress-track {
+  height: 0.45rem;
+  border-radius: 999px;
+  background: rgba(110, 168, 255, 0.14);
+  overflow: hidden;
+}
+
+.progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(110, 168, 255, 0.8), rgba(125, 255, 208, 0.8));
+  transition: width 0.25s ease;
+}
+
+.preheat-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.4rem;
+}
+
+.preheat-options .tuning-chip.selected {
+  border-color: rgba(125, 255, 208, 0.5);
+  background: rgba(125, 255, 208, 0.08);
+}
+
+.preheat-actions {
   display: flex;
   align-items: center;
   gap: 0.5rem;

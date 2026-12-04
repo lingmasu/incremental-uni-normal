@@ -1,4 +1,4 @@
-import type { GameConfig, Phase } from '../config'
+import type { GameConfig, Phase, ResonanceId } from '../config'
 import { UNIVERSE_TIME_SECONDS, isDecimals, isParticleId, isPhase } from '../config'
 import { D, isDecimalText, type Decimal } from '../utils/bigNumber'
 import { createInitialState } from './initialState'
@@ -48,6 +48,11 @@ export interface SavedPhase1 {
   entered: boolean
   logTime: string
   n: string
+  vacuumCoolingUsed: number
+  vacuumCoolingCooldown: number
+  preheatTarget: ResonanceId | null
+  preheatProgress: number
+  preheatCooldown: number
   exciters: Record<string, number>
   heatBathLevel: number
   vacuumLevel: number
@@ -192,6 +197,23 @@ function invalid(message: string): DeserializeResult {
   return { ok: false, code: 'invalid', message }
 }
 
+function readFiniteNumber(
+  value: unknown,
+  label: string,
+  min: number,
+  max: number,
+): { ok: true; value: number } | { ok: false; message: string } {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value < min ||
+    value > max
+  ) {
+    return { ok: false, message: `${label}非法` }
+  }
+  return { ok: true, value }
+}
+
 function readDecimal(
   value: unknown,
   label: string,
@@ -270,6 +292,56 @@ function readPhase1(
     if (!parsed.ok) return parsed.message
     state.n = parsed.value
   }
+
+  if (raw.vacuumCoolingUsed !== undefined) {
+    const parsed = readFiniteNumber(
+      raw.vacuumCoolingUsed,
+      '真空冷却进度',
+      0,
+      config.phase1.vacuumCoolingMaxOrders,
+    )
+    if (!parsed.ok) return parsed.message
+    state.vacuumCoolingUsed = parsed.value
+  }
+  if (raw.vacuumCoolingCooldown !== undefined) {
+    const parsed = readFiniteNumber(
+      raw.vacuumCoolingCooldown,
+      '真空冷却计时',
+      0,
+      config.phase1.vacuumCoolingCooldown,
+    )
+    if (!parsed.ok) return parsed.message
+    state.vacuumCoolingCooldown = parsed.value
+  }
+
+  if (raw.preheatTarget !== undefined) {
+    if (raw.preheatTarget === null) {
+      state.preheatTarget = null
+    } else if (
+      typeof raw.preheatTarget !== 'string' ||
+      !RESONANCE_IDS.includes(raw.preheatTarget as ResonanceId)
+    ) {
+      return '弱电预热目标非法'
+    } else {
+      state.preheatTarget = raw.preheatTarget as ResonanceId
+    }
+  }
+  if (raw.preheatProgress !== undefined) {
+    const parsed = readFiniteNumber(raw.preheatProgress, '弱电预热进度', 0, 1)
+    if (!parsed.ok) return parsed.message
+    state.preheatProgress = parsed.value
+  }
+  if (raw.preheatCooldown !== undefined) {
+    const parsed = readFiniteNumber(
+      raw.preheatCooldown,
+      '弱电预热计时',
+      0,
+      config.phase1.preheatCooldown,
+    )
+    if (!parsed.ok) return parsed.message
+    state.preheatCooldown = parsed.value
+  }
+  if (state.preheatTarget === null) state.preheatProgress = 0
 
   const exciters = raw.exciters
   if (exciters !== undefined) {
@@ -397,6 +469,11 @@ export function serializeGameState(state: GameState, savedAt: number): SavedGame
     entered: p.entered,
     logTime: p.logTime.toString(),
     n: p.n.toString(),
+    vacuumCoolingUsed: p.vacuumCoolingUsed,
+    vacuumCoolingCooldown: p.vacuumCoolingCooldown,
+    preheatTarget: p.preheatTarget,
+    preheatProgress: p.preheatProgress,
+    preheatCooldown: p.preheatCooldown,
     exciters: { ...p.exciters },
     heatBathLevel: p.heatBathLevel,
     vacuumLevel: p.vacuumLevel,
