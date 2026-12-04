@@ -176,6 +176,7 @@ export interface Phase1ResonanceSnapshot {
   activated: boolean
   refinements: number
   maxRefinements: number
+  refineEffect: string
   activationCost: string
   refineCost: string
   canActivate: boolean
@@ -836,6 +837,9 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
     ).map((id) => {
       const def = config.particles.find((item) => item.id === id)
       const level = phase1State.resonances[id] ?? 0
+      const refineBonusPercent = Number(
+        (config.phase1.resonanceRefineBonus * 100).toFixed(2),
+      )
       return {
         id,
         name: def?.name ?? id,
@@ -844,6 +848,7 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
         activated: level >= 1,
         refinements: Math.max(0, level - 1),
         maxRefinements: config.phase1.resonanceMaxRefine,
+        refineEffect: `每次精炼：全局能量与粒子产量 +${refineBonusPercent}%`,
         activationCost: f(engine.getResonanceActivationCost(id)),
         refineCost: f(engine.getResonanceRefineCost(id)),
         canActivate: engine.canActivateResonance(id),

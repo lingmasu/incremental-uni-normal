@@ -183,6 +183,9 @@ describe('第1阶段进入与1A机制', () => {
     expect(snapshot.phase1.exciters.every((item) => item.level === 1)).toBe(true)
     expect(snapshot.phase1.support.length).toBe(10)
     expect(snapshot.phase1.resonances).toHaveLength(11)
+    expect(snapshot.phase1.resonances[0].refineEffect).toBe(
+      '每次精炼：全局能量与粒子产量 +1%',
+    )
     expect(snapshot.phase1.tuning.modes).toHaveLength(17)
     expect(snapshot.phase1.automation).toHaveLength(16)
     expect(snapshot.stage.phase).toBe('1A')

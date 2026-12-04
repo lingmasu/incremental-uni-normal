@@ -312,6 +312,9 @@ function formatHeatRatio(value: number): string {
               精炼 {{ resonance.refinements }} / {{ resonance.maxRefinements }} ·
               {{ resonance.refineCost }} Eₚ
             </p>
+            <p v-if="resonance.activated" class="mini-line refine-effect">
+              {{ resonance.refineEffect }}
+            </p>
             <button
               v-if="!resonance.activated"
               type="button"
