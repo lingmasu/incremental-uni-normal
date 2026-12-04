@@ -11,6 +11,7 @@ import { getParticleGroupDef, getPhaseInfo } from '../config'
 import { D, formatNumber, type Decimal } from '../utils/bigNumber'
 import type { GameEngine, Phase1SupportId } from './engine'
 import {
+  HEAT_BALANCE_RATIO_BONUS_25,
   RESONANCE_IDS,
   TUNING_MODES,
   getHeavySaturationBonus,
@@ -211,7 +212,8 @@ export interface Phase1Snapshot {
   timeFlowDisplay: string
   timeConditionReached: boolean
   timeThresholdDisplay: string | null
-  heatBalanceGap: number
+  heatBalanceRatio: number
+  heatBalanceRatioTarget: number
   heatBalanceMultiplier: string
   heavyBonus: string
   darkMatterBonus: string
@@ -439,7 +441,7 @@ function buildEventHint(engine: GameEngine): string | null {
     case 'complete':
       return '18 种基本粒子已产生，再加热自动完成。粒子库存与能量已保留，自动进入第 1 阶段。'
     case '1A':
-      return '积累 u/d/e 使 N 达到 200,000，并把四条激发线等级拉平以触发热平衡。'
+      return '积累 u/d/e 使 N 达到 200,000，并让四条激发线的粒子库存比接近 1 以触发热平衡。'
     case '1B':
       return '激活全部 11 种共振并累计精炼 12 次，等待宇宙时间到达 10⁻⁶ 秒。'
     case '1C':
@@ -752,7 +754,8 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
     timeFlowDisplay: `×${engine.getPhase1TimeFlowK().toFixed(4)} 数量级/秒`,
     timeConditionReached: engine.isTimeThresholdReached(),
     timeThresholdDisplay: timeThreshold === null ? null : `10^(${timeThreshold}) 秒`,
-    heatBalanceGap: engine.getPhase1HeatBalanceGap(),
+    heatBalanceRatio: engine.getPhase1HeatBalanceRatio(),
+    heatBalanceRatioTarget: HEAT_BALANCE_RATIO_BONUS_25,
     heatBalanceMultiplier: pct(engine.getPhase1HeatBalanceMultiplier() - 1),
     heavyBonus: pct(getHeavySaturationBonus(state, config)),
     darkMatterBonus: `+${(

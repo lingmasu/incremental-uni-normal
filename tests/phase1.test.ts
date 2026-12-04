@@ -84,16 +84,48 @@ describe('第1阶段进入与1A机制', () => {
     engine.state.phase1.n = D(GAME_CONFIG.phase1.goal1AN)
     engine.state.phase1.logTime = D(-12)
     engine.state.energy = D(0)
+    engine.state.particles.up = D(100)
+    engine.state.particles.down = D(100)
+    engine.state.particles.electron = D(100)
 
-    // 热平衡未达标：等级差 2
-    engine.state.phase1.exciters.up = 3
+    // 热平衡未达标：光子库存是最小值的 2.5 倍
+    engine.state.particles.photon = D(250)
     engine.simulate(0.1, 1)
     expect(engine.state.phase).toBe('1A')
 
-    // 拉平后自动进入 1B
-    engine.state.phase1.exciters.up = 2
+    // 库存拉近后自动进入 1B
+    engine.state.particles.photon = D(110)
     engine.simulate(0.1, 1)
     expect(engine.state.phase).toBe('1B')
+  })
+
+  it('热平衡按四条激发线粒子库存比结算，与等级无关', () => {
+    const engine = enterPhase1()
+    const p = engine.state.particles
+    p.up = D(100)
+    p.down = D(100)
+    p.electron = D(100)
+    p.photon = D(100)
+    expect(engine.getPhase1HeatBalanceRatio()).toBeCloseTo(1, 10)
+    expect(engine.getPhase1HeatBalanceMultiplier()).toBe(1.25)
+
+    p.photon = D(150)
+    expect(engine.getPhase1HeatBalanceRatio()).toBeCloseTo(1.5, 10)
+    expect(engine.getPhase1HeatBalanceMultiplier()).toBe(1.15)
+
+    p.photon = D(300)
+    expect(engine.getPhase1HeatBalanceRatio()).toBeCloseTo(3, 10)
+    expect(engine.getPhase1HeatBalanceMultiplier()).toBe(1)
+
+    // 只改变激发线等级，库存比与热平衡不变。
+    engine.state.phase1.exciters.up = 8
+    expect(engine.getPhase1HeatBalanceRatio()).toBeCloseTo(3, 10)
+    expect(engine.getPhase1HeatBalanceMultiplier()).toBe(1)
+
+    // 任一激发线库存为 0 时视为完全失衡。
+    p.up = D(0)
+    expect(engine.getPhase1HeatBalanceRatio()).toBe(Infinity)
+    expect(engine.getPhase1HeatBalanceMultiplier()).toBe(1)
   })
 
   it('光子对产生按 1000γ→500u+500d 兑换并计入 N', () => {

@@ -43,8 +43,8 @@ import {
   getBindingRefundRate,
   getConfinement,
   getEffectiveStability,
-  getHeatBalanceGap,
   getHeatBalanceMultiplier,
+  getHeatBalanceRatio,
   getNucleonEnergyCost,
   getPhase1EnergyProduction,
   getPhase1GluonRate,
@@ -460,8 +460,8 @@ export class GameEngine {
     return countRefinements(this.state)
   }
 
-  getPhase1HeatBalanceGap(): number {
-    return getHeatBalanceGap(this.state)
+  getPhase1HeatBalanceRatio(): number {
+    return getHeatBalanceRatio(this.state)
   }
 
   getPhase1HeatBalanceMultiplier(): number {

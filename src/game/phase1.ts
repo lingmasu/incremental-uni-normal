@@ -219,15 +219,32 @@ export function countRefinements(state: GameState): number {
   return total
 }
 
-export function getHeatBalanceGap(state: GameState): number {
-  const levels = EXCITER_IDS.map((id) => state.phase1.exciters[id] ?? 0)
-  return Math.max(...levels) - Math.min(...levels)
+/** 热平衡 +25% 的四条激发线粒子库存最大/最小比上限。 */
+export const HEAT_BALANCE_RATIO_BONUS_25 = 1.25
+/** 热平衡 +15% 的四条激发线粒子库存最大/最小比上限。 */
+export const HEAT_BALANCE_RATIO_BONUS_15 = 2
+
+/**
+ * 热平衡差距：u/d/e/γ 四条激发线当前粒子库存的最大/最小比。
+ * 1 表示完全相等；数值越大表示库存越不平衡。
+ */
+export function getHeatBalanceRatio(state: GameState): number {
+  const counts = EXCITER_IDS.map((id) => state.particles[id] ?? dZero())
+  let max = counts[0]
+  let min = counts[0]
+  for (const count of counts) {
+    if (count.gt(max)) max = count
+    if (count.lt(min)) min = count
+  }
+  if (max.lte(0)) return 1
+  if (min.lte(0)) return Infinity
+  return max.div(min).toNumber()
 }
 
 export function getHeatBalanceMultiplier(state: GameState): number {
-  const gap = getHeatBalanceGap(state)
-  if (gap <= 1) return 1.25
-  if (gap <= 2) return 1.15
+  const ratio = getHeatBalanceRatio(state)
+  if (ratio <= HEAT_BALANCE_RATIO_BONUS_25) return 1.25
+  if (ratio <= HEAT_BALANCE_RATIO_BONUS_15) return 1.15
   return 1
 }
 
@@ -578,15 +595,16 @@ export function getPhase1Progress(
   switch (state.phase) {
     case '1A': {
       const goal = D(p1.goal1AN)
+      const heatRatio = getHeatBalanceRatio(state)
       const heatFactor =
-        getHeatBalanceGap(state) <= 1
+        heatRatio <= HEAT_BALANCE_RATIO_BONUS_25
           ? 1
-          : getHeatBalanceGap(state) <= 2
+          : heatRatio <= HEAT_BALANCE_RATIO_BONUS_15
             ? 0.75
             : 0.4
       return {
         ratio: clamp01(Math.min(p.n.div(goal).toNumber(), heatFactor)),
-        reached: p.n.gte(goal) && getHeatBalanceGap(state) <= 1,
+        reached: p.n.gte(goal) && heatRatio <= HEAT_BALANCE_RATIO_BONUS_25,
         current: p.n,
         goal,
       }
@@ -702,7 +720,7 @@ export function checkPhase1Transition(
     if (
       p.logTime.gte(p1.timeThreshold['1B']) &&
       p.n.gte(p1.goal1AN) &&
-      getHeatBalanceGap(state) <= 1
+      getHeatBalanceRatio(state) <= HEAT_BALANCE_RATIO_BONUS_25
     ) {
       state.phase = '1B'
       applyPreheatOnPhase1B(state, config)

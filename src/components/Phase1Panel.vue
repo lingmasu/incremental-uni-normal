@@ -58,6 +58,10 @@ function pairCan(multiplier: number): boolean {
   if (multiplier === 100) return props.phase1.pair.canPair100
   return props.phase1.pair.canPair
 }
+
+function formatHeatRatio(value: number): string {
+  return Number.isFinite(value) ? `${value.toFixed(2)}×` : '∞'
+}
 </script>
 
 <template>
@@ -80,7 +84,7 @@ function pairCan(multiplier: number): boolean {
       <div class="summary-item">
         <span class="summary-label">热平衡</span>
         <strong class="summary-value">+{{ phase1.heatBalanceMultiplier }}</strong>
-        <span class="summary-sub">等级差 {{ phase1.heatBalanceGap }}</span>
+        <span class="summary-sub">库存比 {{ formatHeatRatio(phase1.heatBalanceRatio) }}</span>
       </div>
       <div class="summary-item">
         <span class="summary-label">重粒子加成</span>
@@ -143,7 +147,9 @@ function pairCan(multiplier: number): boolean {
 
       <div class="section-title">
         <h4>四条激发线</h4>
-        <span class="muted">每条线独立购买，等级差 ≤1 时热平衡 +25%</span>
+        <span class="muted">
+          每条线独立购买，u/d/e/γ 库存比 ≤{{ phase1.heatBalanceRatioTarget }} 时热平衡 +25%
+        </span>
       </div>
       <div class="exciter-grid">
         <article v-for="exciter in phase1.exciters" :key="exciter.id" class="mini-card">
