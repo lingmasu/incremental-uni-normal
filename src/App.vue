@@ -90,7 +90,7 @@ function handleImport(text: string): void {
   store.importSave(text)
 }
 
-function handleBuyForce(action: 'gravity' | 'strongForce'): void {
+function handleBuyForce(action: 'gravity' | 'strongForce' | 'electroweak'): void {
   store.buyUpgrade(action)
 }
 

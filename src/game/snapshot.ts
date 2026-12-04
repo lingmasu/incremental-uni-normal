@@ -67,7 +67,7 @@ export interface UpgradeSnapshot {
 }
 
 export interface TheoryBuyAction {
-  action: 'gravity' | 'strongForce'
+  action: 'gravity' | 'strongForce' | 'electroweak'
   cost: string
   canBuy: boolean
   label: string
@@ -586,11 +586,12 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
 
   const gravityCost = D(config.phase0.gravityCost)
   const strongForceCost = D(config.phase0.strongForceCost)
-  const weakTheoryUnlocked =
-    phase1Active &&
-    state.phase !== '1A' &&
-    (phase1State.resonances.W ?? 0) >= 1
-  const emTheoryUnlocked = phase1Active && state.phase !== '1A'
+  const electroweakUnlocked = phase1Active && phase1State.electroweakUnlocked
+  const electroweakCost = D(config.phase1.electroweakCost)
+  const canBuyElectroweak =
+    phase1Active && state.phase !== '1A' && state.phase !== 'complete1' && !electroweakUnlocked
+  const weakTheoryUnlocked = electroweakUnlocked
+  const emTheoryUnlocked = electroweakUnlocked
   const theory: TheorySnapshot[] = [
     {
       id: 'gravity',
@@ -645,11 +646,23 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
       stateText: weakTheoryUnlocked
         ? '已点亮'
         : phase1Active
-          ? 'W 共振激活后点亮'
-          : '未点亮（第 1 阶段 1B 弱电对称破缺后点亮）',
+          ? state.phase === '1A'
+            ? '进入 1B 后可购买电弱相变'
+            : '购买电弱相变后点亮'
+          : '未点亮（第 1 阶段 1B 购买电弱相变后点亮）',
       passive: '弱核力转换价格 -25%（与稳定场乘算）。',
       related: 'W 转换、比例控制器',
-      buy: null,
+      buy: canBuyElectroweak
+        ? {
+            action: 'electroweak',
+            cost: f(electroweakCost),
+            canBuy: engine.canBuyElectroweakTransition(),
+            label: '购买电弱相变',
+            reason: state.energy.lt(electroweakCost)
+              ? `还需 ${f(electroweakCost.sub(state.energy))} Eₚ`
+              : null,
+          }
+        : null,
     },
     {
       id: 'electromagnetic',
@@ -658,8 +671,10 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
       stateText: emTheoryUnlocked
         ? '已点亮'
         : phase1Active
-          ? '进入 1B 后点亮'
-          : '未点亮（第 1 阶段 1B 弱电对称破缺后点亮）',
+          ? state.phase === '1A'
+            ? '进入 1B 后可购买电弱相变'
+            : '购买电弱相变后点亮'
+          : '未点亮（第 1 阶段 1B 购买电弱相变后点亮）',
       passive: '电子与光子产量 +10%。',
       related: '电磁耦合、辐射压',
       buy: null,

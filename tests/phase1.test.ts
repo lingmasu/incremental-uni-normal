@@ -255,6 +255,56 @@ describe('第1阶段共振与调律', () => {
   })
 })
 
+describe('第1阶段电弱相变', () => {
+  it('1A 不可购买；1B 购买后同时点亮弱核力与电磁力并解锁电磁耦合', () => {
+    const engine = enterPhase1()
+    expect(engine.state.phase).toBe('1A')
+    expect(engine.canBuyElectroweakTransition()).toBe(false)
+    expect(engine.isWeakForceUnlocked()).toBe(false)
+
+    engine.state.phase = '1B'
+    engine.state.energy = D(GAME_CONFIG.phase1.electroweakCost).div(2)
+    expect(engine.canBuyElectroweakTransition()).toBe(false)
+    expect(engine.buyElectroweakTransition()).toBe(false)
+
+    engine.state.energy = D(GAME_CONFIG.phase1.electroweakCost)
+    expect(engine.canBuyElectroweakTransition()).toBe(true)
+    expect(engine.isPhase1SupportUnlocked('electromagnetic')).toBe(false)
+
+    expect(engine.buyUpgrade('electroweak')).toBe(true)
+    expect(engine.state.energy.lt(1)).toBe(true)
+    expect(engine.state.phase1.electroweakUnlocked).toBe(true)
+    expect(engine.isWeakForceUnlocked()).toBe(true)
+    expect(engine.isPhase1SupportUnlocked('electromagnetic')).toBe(true)
+    // 一次性升级：不能重复购买
+    expect(engine.canBuyElectroweakTransition()).toBe(false)
+
+    const snapshot = buildSnapshot(engine, { dev: false })
+    expect(snapshot.theory.find((force) => force.id === 'weakForce')?.unlocked).toBe(true)
+    expect(snapshot.theory.find((force) => force.id === 'electromagnetic')?.unlocked).toBe(true)
+  })
+
+  it('电弱相变存档往返保留，旧存档默认未购买', () => {
+    const engine = enterPhase1()
+    engine.state.phase = '1B'
+    engine.state.phase1.electroweakUnlocked = true
+    const raw = JSON.parse(JSON.stringify(serializeGameState(engine.state, 1000)))
+    const restored = deserializeSave(raw, GAME_CONFIG)
+    expect(restored.ok).toBe(true)
+    if (!restored.ok) return
+    expect(restored.state.phase1.electroweakUnlocked).toBe(true)
+
+    const legacy = raw as Record<string, unknown>
+    const phase1 = { ...(legacy.phase1 as Record<string, unknown>) }
+    delete phase1.electroweakUnlocked
+    legacy.phase1 = phase1
+    const parsedLegacy = deserializeSave(legacy, GAME_CONFIG)
+    expect(parsedLegacy.ok).toBe(true)
+    if (!parsedLegacy.ok) return
+    expect(parsedLegacy.state.phase1.electroweakUnlocked).toBe(false)
+  })
+})
+
 describe('第1阶段强子装配', () => {
   it('装配质子消耗 2u+1d+1g 与能量并累计 1C 核子', () => {
     const engine = createTestEngine()

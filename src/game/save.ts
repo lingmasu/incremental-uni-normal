@@ -53,6 +53,7 @@ export interface SavedPhase1 {
   preheatTarget: ResonanceId | null
   preheatProgress: number
   preheatCooldown: number
+  electroweakUnlocked: boolean
   exciters: Record<string, number>
   heatBathLevel: number
   vacuumLevel: number
@@ -343,6 +344,11 @@ function readPhase1(
   }
   if (state.preheatTarget === null) state.preheatProgress = 0
 
+  if (raw.electroweakUnlocked !== undefined) {
+    if (typeof raw.electroweakUnlocked !== 'boolean') return '电弱相变状态非法'
+    state.electroweakUnlocked = raw.electroweakUnlocked
+  }
+
   const exciters = raw.exciters
   if (exciters !== undefined) {
     if (!isRecord(exciters)) return '激发线数据格式错误'
@@ -474,6 +480,7 @@ export function serializeGameState(state: GameState, savedAt: number): SavedGame
     preheatTarget: p.preheatTarget,
     preheatProgress: p.preheatProgress,
     preheatCooldown: p.preheatCooldown,
+    electroweakUnlocked: p.electroweakUnlocked,
     exciters: { ...p.exciters },
     heatBathLevel: p.heatBathLevel,
     vacuumLevel: p.vacuumLevel,

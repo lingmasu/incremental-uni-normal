@@ -131,7 +131,7 @@ export const PARTICLES: ParticleDef[] = [
     symbol: 'W',
     group: 'G5',
     unlockCost: '1.6e12',
-    effect: '第1阶段点亮弱核力转换；1C 起可用。',
+    effect: '第1阶段共振：全局产量 +0.003%/个。',
   },
   {
     id: 'Z',

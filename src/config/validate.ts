@@ -160,6 +160,7 @@ export function validateConfig(config: GameConfig): string[] {
     ['热浴基础价格', p1.heatBathBaseCost],
     ['真空涨落基础价格', p1.vacuumBaseCost],
     ['时间扭敧基础价格', p1.timeWarpBaseCost],
+    ['电弱相变价格', p1.electroweakCost],
     ['希格斯基础价格', p1.higgsBaseCost],
     ['电磁耦合基础价格', p1.electromagneticBaseCost],
     ['胶子场基础价格', p1.gluonFieldBaseCost],

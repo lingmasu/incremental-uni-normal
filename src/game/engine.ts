@@ -264,6 +264,8 @@ export class GameEngine {
         return this.state.compressionLevel >= this.config.phase0.curvatureMaxLevel
       case 'strongForce':
         return this.getUpgradeLevel('strongForce') >= 1
+      case 'electroweak':
+        return this.state.phase1.electroweakUnlocked
       case 'inflation':
         return this.state.inflationLevel >= this.config.phase0.inflationMaxLevel
       default:
@@ -279,6 +281,8 @@ export class GameEngine {
         return this.canBuyCurvature()
       case 'strongForce':
         return this.canBuyStrongForce()
+      case 'electroweak':
+        return this.canBuyElectroweakTransition()
       case 'inflation':
         return this.canBuyInflation()
       default:
@@ -294,6 +298,8 @@ export class GameEngine {
         return this.buyCurvature()
       case 'strongForce':
         return this.buyStrongForce()
+      case 'electroweak':
+        return this.buyElectroweakTransition()
       case 'inflation':
         return this.buyInflation()
       default:
@@ -510,6 +516,27 @@ export class GameEngine {
     return isWeakConversionUnlocked(this.state)
   }
 
+  isElectroweakUnlocked(): boolean {
+    return this.state.phase1.electroweakUnlocked
+  }
+
+  /** 电弱相变：1B 起可购买的一次性升级，购买后同时解锁弱核力与电磁力。 */
+  canBuyElectroweakTransition(): boolean {
+    if (!this.isPhase1Active()) return false
+    if (this.state.phase === '1A' || this.state.phase === 'complete1') return false
+    if (this.state.phase1.electroweakUnlocked) return false
+    return this.state.energy.gte(D(this.config.phase1.electroweakCost))
+  }
+
+  buyElectroweakTransition(): boolean {
+    if (!this.canBuyElectroweakTransition()) return false
+    this.state.energy = this.state.energy.sub(
+      D(this.config.phase1.electroweakCost),
+    )
+    this.state.phase1.electroweakUnlocked = true
+    return true
+  }
+
   getTuningTotalPoints(): number {
     return getTuningTotalPoints(this.state, this.config)
   }
@@ -643,7 +670,13 @@ export class GameEngine {
     ) {
       return phase === '1C' || phase === '1D' || phase === 'complete1'
     }
-    if (id === 'higgs' || id === 'electromagnetic') {
+    if (id === 'electromagnetic') {
+      return (
+        this.state.phase1.electroweakUnlocked &&
+        (phase === '1B' || phase === '1C' || phase === '1D' || phase === 'complete1')
+      )
+    }
+    if (id === 'higgs') {
       return phase === '1B' || phase === '1C' || phase === '1D' || phase === 'complete1'
     }
     return phase === '1A' || phase === '1B' || phase === '1C' || phase === '1D' || phase === 'complete1'
@@ -1159,6 +1192,7 @@ export class GameEngine {
     this.state.energy = this.state.energy.max('1e18')
     const p = this.state.phase1
     p.n = p.n.max(this.config.phase1.goal1AN)
+    p.electroweakUnlocked = phase !== '1A'
 
     if (phase === '1A') {
       p.logTime = D(-32)

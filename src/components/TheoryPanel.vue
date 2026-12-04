@@ -6,7 +6,7 @@ defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (event: 'buy-force', action: 'gravity' | 'strongForce'): void
+  (event: 'buy-force', action: 'gravity' | 'strongForce' | 'electroweak'): void
 }>()
 </script>
 

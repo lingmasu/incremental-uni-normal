@@ -185,6 +185,9 @@ export interface Phase1Config {
   timeWarpFlowMultiplier: number
   timeWarpProductionBonus: number
 
+  /** 1B 一次性升级“电弱相变”的价格；购买后解锁弱核力与电磁力。 */
+  electroweakCost: string
+
   higgsMaxLevel: number
   higgsBaseCost: string
   higgsCostGrowth: number

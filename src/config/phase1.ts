@@ -38,6 +38,8 @@ export const PHASE1_CONFIG: Phase1Config = {
   timeWarpFlowMultiplier: 1.3,
   timeWarpProductionBonus: 0.03,
 
+  electroweakCost: '1e16',
+
   higgsMaxLevel: 10,
   higgsBaseCost: '1e17',
   higgsCostGrowth: 2.2,

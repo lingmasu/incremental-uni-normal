@@ -154,6 +154,7 @@ export function createPhase1State(
     preheatTarget: null,
     preheatProgress: 0,
     preheatCooldown: 0,
+    electroweakUnlocked: false,
     exciters: {
       up: entered ? 1 : 0,
       down: entered ? 1 : 0,
@@ -356,9 +357,11 @@ export function getPhase1LineRate(
     id === 'photon' ? D(1) : D(1).add(D(0.05).mul(p.tuning[id]))
   const typeCoefficient =
     id === 'electron' || id === 'photon'
-      ? D(1.1).mul(
-          D(1).add(D(p1.electromagneticProductionBonus).mul(p.electromagneticLevel)),
-        )
+      ? p.electroweakUnlocked
+        ? D(1.1).mul(
+            D(1).add(D(p1.electromagneticProductionBonus).mul(p.electromagneticLevel)),
+          )
+        : D(1)
       : D(1)
 
   return base
@@ -550,7 +553,7 @@ export function getWeakConversionCost(
 }
 
 export function isWeakConversionUnlocked(state: GameState): boolean {
-  return (state.phase1.resonances.W ?? 0) >= 1
+  return state.phase1.electroweakUnlocked
 }
 
 export function getTuningTotalPoints(

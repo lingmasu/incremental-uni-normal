@@ -53,6 +53,8 @@ export interface Phase1State {
   preheatProgress: number
   /** 弱电预热注入剩余冷却秒数 */
   preheatCooldown: number
+  /** 是否已购买“电弱相变”；购买后解锁弱核力与电磁力 */
+  electroweakUnlocked: boolean
   exciters: Record<ExciterId, number>
   heatBathLevel: number
   vacuumLevel: number
