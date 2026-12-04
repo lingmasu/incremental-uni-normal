@@ -63,7 +63,6 @@ export const PHASE1_AUTOMATION_IDS: Phase1AutomationId[] = [
   'exciterPhoton',
   'heatBath',
   'vacuum',
-  'pairProduction',
   'resonanceActivate',
   'resonanceRefine',
   'higgs',
@@ -208,6 +207,8 @@ export function preparePhase1State(state: GameState): void {
 
 /** 从第0阶段完成态自动进入 1A：补齐粒子解锁、初始化第1阶段；能量与粒子库存保留。 */
 export function activatePhase1State(state: GameState, config: GameConfig): void {
+  // 第1阶段必然发生在第0阶段完成之后，此时引力应保持已点亮。
+  state.gravityUnlocked = true
   for (const particle of config.particles) {
     state.unlockedParticles[particle.id] = true
   }
@@ -361,6 +362,7 @@ export function getPhase1LineRate(
       : D(1)
 
   return base
+    .mul(p1.particleProductionMultiplier)
     .mul(pow(p1.heatBathProductionMultiplier, p.heatBathLevel))
     .mul(getHeatBalanceMultiplier(state))
     .mul(getResonanceRqMultiplier(state, config))
@@ -387,7 +389,9 @@ export function getPhase1GluonRate(
       : D(p1.gluonBaseProduction).mul(
           pow(p1.gluonProductionGrowth, p.gluonFieldLevel - 1),
         )
-  return baseline.add(field).mul(D(1).add(D(0.05).mul(p.tuning.gluon)))
+  return baseline.add(field.mul(D(p1.particleProductionMultiplier))).mul(
+    D(1).add(D(0.05).mul(p.tuning.gluon)),
+  )
 }
 
 export function getPhase1HeavyRate(
@@ -395,7 +399,9 @@ export function getPhase1HeavyRate(
   config: GameConfig,
 ): Decimal {
   if (!state.phase1.entered || !isPhase1Phase(state.phase)) return dZero()
-  return getPhase1EnergyProduction(state, config).div(config.phase1.heavyAutoDivisor)
+  return getPhase1EnergyProduction(state, config)
+    .div(config.phase1.heavyAutoDivisor)
+    .mul(config.phase1.particleProductionMultiplier)
 }
 
 /** 弱电预热总成本：目标共振激活费 × 配置比例。 */
@@ -408,12 +414,40 @@ export function getPreheatTotalCost(
   )
 }
 
-/** 弱电预热单次注入成本：总成本 ÷ 注入次数。 */
+/**
+ * 弱电预热单次注入成本：按几何增长分配总成本。
+ * 总成本保持不变，第 i 次注入（0 起）权重为 growth^i。
+ */
 export function getPreheatStepCost(
   config: GameConfig,
   resonanceId: ResonanceId,
+  stepIndex = 0,
 ): Decimal {
-  return getPreheatTotalCost(config, resonanceId).div(config.phase1.preheatSteps)
+  const p1 = config.phase1
+  const steps = Math.max(1, p1.preheatSteps)
+  const index = Math.min(Math.max(0, Math.floor(stepIndex)), steps - 1)
+  const growth = p1.preheatCostGrowth
+  const weight = Math.pow(growth, index)
+  const totalWeight =
+    Math.abs(growth - 1) < 1e-9
+      ? steps
+      : (Math.pow(growth, steps) - 1) / (growth - 1)
+  return getPreheatTotalCost(config, resonanceId).mul(weight / totalWeight)
+}
+
+/** 已注入 stepCount 次时累计投入的能量（按几何增长逐次累加）。 */
+export function getPreheatSpentCost(
+  config: GameConfig,
+  resonanceId: ResonanceId,
+  stepCount = 0,
+): Decimal {
+  const steps = Math.max(1, config.phase1.preheatSteps)
+  const count = Math.min(steps, Math.max(0, Math.floor(stepCount)))
+  let total = dZero()
+  for (let index = 0; index < count; index += 1) {
+    total = total.add(getPreheatStepCost(config, resonanceId, index))
+  }
+  return total
 }
 
 export function getPhase1ParticleRate(
@@ -709,7 +743,10 @@ function applyPreheatOnPhase1B(state: GameState, config: GameConfig): void {
       p.resonances[target] = 1
     }
   } else if (p.preheatProgress > 0) {
-    const refund = getPreheatTotalCost(config, target).mul(p.preheatProgress)
+    const stepsDone = Math.round(
+      p.preheatProgress * Math.max(1, config.phase1.preheatSteps),
+    )
+    const refund = getPreheatSpentCost(config, target, stepsDone)
     state.energy = state.energy.add(refund)
     p.preheatTarget = null
     p.preheatProgress = 0
@@ -985,27 +1022,6 @@ export function advancePhase1(
   checkPhase1Transition(state, config)
 }
 
-/** 1A 光子对产生：每 1,000 光子兑换 500u + 500d，计入 N。 */
-export function pairProduce(
-  state: GameState,
-  config: GameConfig,
-  multiplier: number,
-): boolean {
-  if (state.phase !== '1A') return false
-  const p = state.phase1
-  if (p.n.lt(config.phase1.pairUnlockN)) return false
-  const batches = Math.max(1, Math.floor(multiplier))
-  const photonCost = D(config.phase1.pairPhotonCost).mul(batches)
-  if ((state.particles.photon ?? dZero()).lt(photonCost)) return false
-
-  state.particles.photon = (state.particles.photon ?? dZero()).sub(photonCost)
-  const quarkGain = D(config.phase1.pairQuarkGain).mul(batches)
-  state.particles.up = (state.particles.up ?? dZero()).add(quarkGain)
-  state.particles.down = (state.particles.down ?? dZero()).add(quarkGain)
-  p.n = p.n.add(quarkGain.mul(2))
-  return true
-}
-
 /** 共振激活时的爆发奖励：c/b 60 秒 u/d，t 120 秒 u/d，τ 60 秒 e/γ。 */
 export function grantResonanceBurst(
   state: GameState,
@@ -1049,7 +1065,6 @@ export function runPhase1Automations(
     buyResonance(id: ResonanceId): boolean
     refineResonance(id: ResonanceId): boolean
     buyHiggs(): boolean
-    pair(multiplier: number): boolean
   },
 ): void {
   if (!state.phase1.entered) return
@@ -1076,7 +1091,6 @@ export function runPhase1Automations(
   tick('heatBath', p1.autoSupportInterval, () => handlers.buySupport('heatBath'))
   tick('vacuum', p1.autoSupportInterval, () => handlers.buySupport('vacuum'))
   tick('higgs', p1.autoHiggsInterval, () => handlers.buyHiggs())
-  tick('pairProduction', p1.pairAutoInterval, () => handlers.pair(p1.pairAutoMultiplier))
   tick('gluonField', p1.auto1CInterval, () => handlers.buySupport('gluonField'))
   tick('fluxTube', p1.auto1CInterval, () => handlers.buySupport('fluxTube'))
   tick('assembly', p1.auto1CInterval, () => handlers.buySupport('assembly'))

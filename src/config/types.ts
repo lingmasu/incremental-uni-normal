@@ -166,6 +166,8 @@ export interface Phase1Config {
   exciterCostGrowth: number
   exciterBaseProduction: string
   exciterProductionGrowth: number
+  /** 第1阶段全部粒子产量的全局倍率 */
+  particleProductionMultiplier: number
 
   heatBathMaxLevel: number
   heatBathBaseCost: string
@@ -257,13 +259,6 @@ export interface Phase1Config {
   tuningAssembly1DPointsCap: number
   tuningStabilizerPointsPerLevel: number
 
-  pairUnlockN: string
-  pairAutoN: string
-  pairPhotonCost: string
-  pairQuarkGain: string
-  pairAutoInterval: number
-  pairAutoMultiplier: number
-
   /** 1A 真空冷却：每次点击推进的宇宙时间数量级 */
   vacuumCoolingPerClick: number
   /** 1A 真空冷却最多推进的数量级 */
@@ -279,6 +274,8 @@ export interface Phase1Config {
   preheatCostRatio: number
   /** 预热注入次数；每次推进 1 / steps */
   preheatSteps: number
+  /** 预热注入成本的几何增长倍率；总成本仍为目标激活费的固定比例 */
+  preheatCostGrowth: number
   /** 预热注入冷却秒数 */
   preheatCooldown: number
 
@@ -305,7 +302,6 @@ export interface Phase1Config {
   auto1CUnlockNucleons: string
   autoExciterN: string
   autoSupportN: string
-  autoPairN: string
   autoRefineN: string
   autoHiggsN: string
 }

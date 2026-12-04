@@ -15,7 +15,6 @@ const emit = defineEmits<{
   (event: 'buy-support', id: string): void
   (event: 'activate-resonance', id: ResonanceId): void
   (event: 'refine-resonance', id: ResonanceId): void
-  (event: 'pair', multiplier: number): void
   (event: 'vacuum-cool'): void
   (event: 'select-preheat', id: ResonanceId): void
   (event: 'inject-preheat'): void
@@ -33,7 +32,6 @@ const is1C = computed(() => props.phase === '1C')
 const is1D = computed(() => props.phase === '1D' || props.phase === 'complete1')
 const canShowResonance = computed(() => !is1A.value)
 const canShowAssembly = computed(() => is1C.value || is1D.value)
-const pairMultipliers = [1, 10, 100]
 const upgradeAutomation = computed(() =>
   props.phase1.automation.filter(
     (item) =>
@@ -51,12 +49,6 @@ function onAutomationToggle(id: Phase1AutomationId, event: Event): void {
 function onRatioToggle(event: Event): void {
   const target = event.target as HTMLInputElement
   emit('toggle-ratio', target.checked)
-}
-
-function pairCan(multiplier: number): boolean {
-  if (multiplier === 10) return props.phase1.pair.canPair10
-  if (multiplier === 100) return props.phase1.pair.canPair100
-  return props.phase1.pair.canPair
 }
 
 function formatHeatRatio(value: number): string {
@@ -168,26 +160,6 @@ function formatHeatRatio(value: number): string {
             升级 · {{ exciter.cost }} Eₚ
           </button>
         </article>
-      </div>
-
-      <div v-if="is1A" class="section-title">
-        <h4>光子对产生</h4>
-        <span class="muted">1,000 光子 → 500u + 500d，计入 N</span>
-      </div>
-      <div v-if="is1A" class="pair-row">
-        <span class="muted">
-          {{ phase1.pair.unlocked ? '已开放' : `N ≥ 50,000 后开放` }}
-        </span>
-        <button
-          v-for="multiplier in pairMultipliers"
-          :key="multiplier"
-          type="button"
-          class="mini-button"
-          :disabled="!pairCan(multiplier)"
-          @click="emit('pair', multiplier)"
-        >
-          ×{{ multiplier }}
-        </button>
       </div>
 
       <template v-if="is1A">
@@ -688,7 +660,6 @@ function formatHeatRatio(value: number): string {
   cursor: not-allowed;
 }
 
-.pair-row,
 .weak-row,
 .ratio-row {
   display: flex;

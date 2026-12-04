@@ -25,7 +25,6 @@ export type Phase1AutomationId =
   | 'exciterPhoton'
   | 'heatBath'
   | 'vacuum'
-  | 'pairProduction'
   | 'resonanceActivate'
   | 'resonanceRefine'
   | 'higgs'

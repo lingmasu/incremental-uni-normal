@@ -223,15 +223,6 @@ export interface Phase1Snapshot {
   resonances: Phase1ResonanceSnapshot[]
   activatedResonances: number
   refinements: number
-  pair: {
-    unlocked: boolean
-    photonCost: string
-    quarkGain: string
-    canPair: boolean
-    canPair10: boolean
-    canPair100: boolean
-    autoUnlocked: boolean
-  }
   cooling: {
     unlocked: boolean
     used: number
@@ -360,7 +351,6 @@ const PHASE1_AUTOMATION_META: Array<{
   { id: 'exciterPhoton', name: '自动光子激发', description: '每 3 秒购买 1 级。' },
   { id: 'heatBath', name: '自动热浴', description: '每 5 秒购买 1 级。' },
   { id: 'vacuum', name: '自动真空涨落', description: '每 5 秒购买 1 级。' },
-  { id: 'pairProduction', name: '自动对产生', description: '每 3 秒检查，光子足够时执行 ×10。' },
   { id: 'resonanceActivate', name: '自动共振激活', description: '每 8 秒激活 1 个可负担的共振。' },
   { id: 'resonanceRefine', name: '自动共振精炼', description: '每 8 秒精炼最便宜的未满共振。' },
   { id: 'higgs', name: '自动希格斯', description: '每 8 秒购买 1 级希格斯耦合。' },
@@ -847,15 +837,6 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
     }),
     activatedResonances: engine.getPhase1ResonanceCount(),
     refinements: engine.getPhase1RefinementCount(),
-    pair: {
-      unlocked: state.phase === '1A' && phase1State.n.gte(config.phase1.pairUnlockN),
-      photonCost: f(D(config.phase1.pairPhotonCost)),
-      quarkGain: f(D(config.phase1.pairQuarkGain)),
-      canPair: engine.canPairProduce(1),
-      canPair10: engine.canPairProduce(10),
-      canPair100: engine.canPairProduce(100),
-      autoUnlocked: engine.isPhase1AutomationUnlocked('pairProduction'),
-    },
     cooling: {
       unlocked: state.phase === '1A',
       used: phase1State.vacuumCoolingUsed,
@@ -874,6 +855,12 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
       const targetDef = target
         ? config.particles.find((particle) => particle.id === target)
         : undefined
+      const stepIndex = Math.min(
+        Math.max(0, config.phase1.preheatSteps - 1),
+        Math.round(
+          phase1State.preheatProgress * config.phase1.preheatSteps,
+        ),
+      )
       return {
         unlocked:
           state.phase === '1A' &&
@@ -884,7 +871,7 @@ export function buildSnapshot(engine: GameEngine, options: { dev: boolean }): Ga
         progress: phase1State.preheatProgress,
         progressPercent: pct(phase1State.preheatProgress),
         steps: config.phase1.preheatSteps,
-        stepCost: target ? f(engine.getPreheatStepCost(target)) : '0',
+        stepCost: target ? f(engine.getPreheatStepCost(target, stepIndex)) : '0',
         totalCost: target ? f(engine.getPreheatTotalCost(target)) : '0',
         cooldown: phase1State.preheatCooldown,
         canSelect:

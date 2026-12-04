@@ -161,11 +161,6 @@ export const useGameStore = defineStore('game', () => {
     publish()
   }
 
-  function pairProduce(multiplier: number): void {
-    engine.pairProduce(multiplier)
-    publish()
-  }
-
   function vacuumCool(): void {
     engine.vacuumCool()
     publish()
@@ -382,7 +377,6 @@ export const useGameStore = defineStore('game', () => {
     buyPhase1Support,
     activateResonance,
     refineResonance,
-    pairProduce,
     vacuumCool,
     selectPreheatTarget,
     injectPreheat,

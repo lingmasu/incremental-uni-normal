@@ -56,6 +56,45 @@ describe('第1阶段进入与1A机制', () => {
     ).toBe(true)
   })
 
+  it('进入 1B 后引力保持已点亮，理论页不回退为未解锁', () => {
+    const engine = enterPhase1()
+    engine.state.gravityUnlocked = true
+    const p = engine.state.phase1
+    p.n = D(GAME_CONFIG.phase1.goal1AN)
+    p.logTime = D(GAME_CONFIG.phase1.timeThreshold['1B'])
+    engine.state.particles.up = D(100)
+    engine.state.particles.down = D(100)
+    engine.state.particles.electron = D(100)
+    engine.state.particles.photon = D(100)
+
+    engine.simulate(0.1, 1)
+    expect(engine.state.phase).toBe('1B')
+    expect(engine.state.gravityUnlocked).toBe(true)
+    expect(engine.isUpgradeUnlocked('gravity')).toBe(true)
+    const snapshot = buildSnapshot(engine, { dev: false })
+    expect(snapshot.universe.gravityUnlocked).toBe(true)
+    expect(snapshot.theory.find((force) => force.id === 'gravity')?.unlocked).toBe(true)
+  })
+
+  it('开发者跳到 1B 时补齐引力与第0阶段前置', () => {
+    const engine = createTestEngine()
+    expect(engine.setPhase('1B')).toBe(true)
+    expect(engine.state.gravityUnlocked).toBe(true)
+    expect(engine.isUpgradeUnlocked('gravity')).toBe(true)
+    const snapshot = buildSnapshot(engine, { dev: false })
+    expect(snapshot.theory.find((force) => force.id === 'gravity')?.unlocked).toBe(true)
+  })
+
+  it('载入第1阶段旧存档时补齐引力解锁标记', () => {
+    const source = enterPhase1()
+    source.state.phase = '1B'
+    source.state.gravityUnlocked = false
+
+    const engine = createTestEngine()
+    engine.loadState(source.state)
+    expect(engine.state.gravityUnlocked).toBe(true)
+  })
+
   it('旧存档停留在 complete 时下一帧自动进入 1A', () => {
     const engine = createTestEngine()
     engine.state.phase = 'complete'
@@ -135,21 +174,6 @@ describe('第1阶段进入与1A机制', () => {
     expect(engine.getPhase1HeatBalanceMultiplier()).toBe(1)
   })
 
-  it('光子对产生按 1000γ→500u+500d 兑换并计入 N', () => {
-    const engine = enterPhase1()
-    engine.state.phase1.n = D(GAME_CONFIG.phase1.pairUnlockN)
-    engine.state.particles.photon = D(1000)
-    const upBefore = engine.state.particles.up
-    const nBefore = engine.state.phase1.n
-
-    expect(engine.pairProduce(1)).toBe(true)
-    expect(engine.state.particles.photon.eq(0)).toBe(true)
-    expect(engine.state.particles.up.sub(upBefore).eq(500)).toBe(true)
-    expect(engine.state.particles.down.eq(500)).toBe(true)
-    expect(engine.state.phase1.n.sub(nBefore).eq(1000)).toBe(true)
-    expect(engine.pairProduce(1)).toBe(false)
-  })
-
   it('第1阶段快照暴露激发线、装配与自动化数据', () => {
     const engine = enterPhase1()
     const snapshot = buildSnapshot(engine, { dev: false })
@@ -160,7 +184,7 @@ describe('第1阶段进入与1A机制', () => {
     expect(snapshot.phase1.support.length).toBe(10)
     expect(snapshot.phase1.resonances).toHaveLength(11)
     expect(snapshot.phase1.tuning.modes).toHaveLength(17)
-    expect(snapshot.phase1.automation).toHaveLength(17)
+    expect(snapshot.phase1.automation).toHaveLength(16)
     expect(snapshot.stage.phase).toBe('1A')
   })
 
@@ -418,29 +442,38 @@ describe('第1阶段1A真空冷却与弱电预热', () => {
     expect(engine.canSelectPreheatTarget('strange')).toBe(false)
   })
 
-  it('弱电预热总成本为激活费 30%，分 10 次注入', () => {
+  it('弱电预热总成本为激活费 30%，单次成本按几何增长', () => {
     const engine = enterPhase1()
     const p = engine.state.phase1
     p.n = D(GAME_CONFIG.phase1.preheatUnlockN)
     p.preheatTarget = 'charm'
 
     const total = engine.getPreheatTotalCost('charm')
-    const step = engine.getPreheatStepCost('charm')
     expect(
       total.eq(D(GAME_CONFIG.phase1.resonanceBaseCost.charm).mul(0.3)),
     ).toBe(true)
-    expect(step.mul(GAME_CONFIG.phase1.preheatSteps).eq(total)).toBe(true)
+
+    const steps = GAME_CONFIG.phase1.preheatSteps
+    let summed = D(0)
+    let previous = D(0)
+    for (let i = 0; i < steps; i += 1) {
+      const step = engine.getPreheatStepCost('charm', i)
+      if (i > 0) expect(step.gt(previous)).toBe(true)
+      previous = step
+      summed = summed.add(step)
+    }
+    expect(summed.div(total).toNumber()).toBeCloseTo(1, 10)
 
     engine.state.energy = total.mul(3)
     const energyBefore = engine.state.energy
-    for (let i = 0; i < GAME_CONFIG.phase1.preheatSteps; i += 1) {
+    for (let i = 0; i < steps; i += 1) {
       p.preheatCooldown = 0
       expect(engine.injectPreheat()).toBe(true)
     }
     expect(p.preheatProgress).toBe(1)
     expect(
       energyBefore.sub(engine.state.energy).div(total).toNumber(),
-    ).toBeCloseTo(1, 6)
+    ).toBeCloseTo(1, 10)
     expect(engine.canInjectPreheat()).toBe(false)
   })
 
@@ -487,8 +520,8 @@ describe('第1阶段1A真空冷却与弱电预热', () => {
     expect(p.resonances.charm).toBe(0)
     expect(p.preheatTarget).toBeNull()
     expect(p.preheatProgress).toBe(0)
-    // 3 次注入恰好是总成本的 30%，全部返还后回到投入前。
-    expect(engine.state.energy.eq(energyBefore)).toBe(true)
+    // 未满 100%：按实际已投入的几何增长成本全额返还，回到投入前。
+    expect(engine.state.energy.div(energyBefore).toNumber()).toBeCloseTo(1, 9)
   })
 
   it('冷却与预热字段可存档往返，旧存档缺省为 0/null', () => {
@@ -586,6 +619,5 @@ describe('第1阶段存档与离线', () => {
     engine.state.phase1.n = D('300000')
     expect(engine.isPhase1AutomationUnlocked('resonanceRefine')).toBe(true)
     expect(engine.isPhase1AutomationUnlocked('higgs')).toBe(true)
-    expect(engine.isPhase1AutomationUnlocked('pairProduction')).toBe(false)
   })
 })

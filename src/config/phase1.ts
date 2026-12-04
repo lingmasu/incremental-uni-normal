@@ -20,6 +20,7 @@ export const PHASE1_CONFIG: Phase1Config = {
   exciterCostGrowth: 1.6,
   exciterBaseProduction: '150',
   exciterProductionGrowth: 1.2,
+  particleProductionMultiplier: 2,
 
   heatBathMaxLevel: 10,
   heatBathBaseCost: '1e13',
@@ -123,13 +124,6 @@ export const PHASE1_CONFIG: Phase1Config = {
   tuningAssembly1DPointsCap: 15,
   tuningStabilizerPointsPerLevel: 8,
 
-  pairUnlockN: '50000',
-  pairAutoN: '200000',
-  pairPhotonCost: '1000',
-  pairQuarkGain: '500',
-  pairAutoInterval: 3,
-  pairAutoMultiplier: 10,
-
   vacuumCoolingPerClick: 0.25,
   vacuumCoolingMaxOrders: 5,
   vacuumCoolingCooldown: 10,
@@ -138,6 +132,7 @@ export const PHASE1_CONFIG: Phase1Config = {
   preheatUnlockN: '100000',
   preheatCostRatio: 0.3,
   preheatSteps: 10,
+  preheatCostGrowth: 1.3,
   preheatCooldown: 2,
 
   timeWarpUnlock: {
@@ -177,7 +172,6 @@ export const PHASE1_CONFIG: Phase1Config = {
   auto1CUnlockNucleons: '500',
   autoExciterN: '20000',
   autoSupportN: '100000',
-  autoPairN: '200000',
   autoRefineN: '300000',
   autoHiggsN: '300000',
 }

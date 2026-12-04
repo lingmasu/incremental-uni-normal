@@ -67,7 +67,6 @@ import {
   isPhase1Stage,
   isTuningUnlocked,
   isWeakConversionUnlocked,
-  pairProduce,
   preparePhase1State,
   activatePhase1State,
   runPhase1Automations,
@@ -111,6 +110,10 @@ export class GameEngine {
 
   loadState(state: GameState): void {
     this.state = state
+    // 第1阶段必然发生在第0阶段之后：修复旧存档可能丢失的引力解锁标记。
+    if (isPhase1Stage(this.state.phase) || this.state.phase === 'complete1') {
+      this.state.gravityUnlocked = true
+    }
     // 兼容旧存档：complete 只是过渡态，载入时立即衔接 1A，避免停在结算界面。
     if (this.state.phase === 'complete') this.enterPhase1()
   }
@@ -230,20 +233,23 @@ export class GameEngine {
   }
 
   isUpgradeUnlocked(id: string): boolean {
+    // 解锁按“条件/已完成”判断，一旦达成便跨阶段保留，避免进入新阶段后回退为未解锁。
     switch (id) {
       case 'gravity':
-        return this.state.phase === '0A'
+        return this.state.gravityUnlocked || this.state.phase === '0A'
       case 'curvature':
-        return this.state.phase === '0B' && this.state.gravityUnlocked
+        return (
+          this.state.compressionLevel > 0 ||
+          (this.state.phase === '0B' && this.state.gravityUnlocked)
+        )
       case 'strongForce':
         return (
-          this.state.phase === '0B' &&
+          this.getUpgradeLevel('strongForce') > 0 ||
           this.state.compressionLevel >= this.config.phase0.strongForceRequiredCurvature
         )
       case 'inflation':
         return (
-          this.state.phase === '0C' &&
-          this.state.inflationLevel < this.config.phase0.inflationMaxLevel
+          this.state.inflationLevel > 0 || this.state.phase === '0C'
         )
       default:
         return false
@@ -754,17 +760,6 @@ export class GameEngine {
     return true
   }
 
-  canPairProduce(multiplier = 1): boolean {
-    if (this.state.phase !== '1A') return false
-    if (this.state.phase1.n.lt(this.config.phase1.pairUnlockN)) return false
-    const cost = D(this.config.phase1.pairPhotonCost).mul(multiplier)
-    return (this.state.particles.photon ?? dZero()).gte(cost)
-  }
-
-  pairProduce(multiplier = 1): boolean {
-    return pairProduce(this.state, this.config, multiplier)
-  }
-
   getVacuumCoolingCost(): Decimal {
     return getPhase1EnergyProduction(this.state, this.config).mul(
       this.config.phase1.vacuumCoolingEnergySeconds,
@@ -802,8 +797,8 @@ export class GameEngine {
     return getPreheatTotalCost(this.config, id)
   }
 
-  getPreheatStepCost(id: ResonanceId): Decimal {
-    return getPreheatStepCost(this.config, id)
+  getPreheatStepCost(id: ResonanceId, stepIndex = 0): Decimal {
+    return getPreheatStepCost(this.config, id, stepIndex)
   }
 
   canSelectPreheatTarget(id: ResonanceId): boolean {
@@ -827,7 +822,12 @@ export class GameEngine {
     if (p.n.lt(this.config.phase1.preheatUnlockN)) return false
     if (p.preheatProgress >= 1) return false
     if (p.preheatCooldown > 0) return false
-    return this.state.energy.gte(this.getPreheatStepCost(p.preheatTarget))
+    return this.state.energy.gte(
+      this.getPreheatStepCost(
+        p.preheatTarget,
+        Math.round(p.preheatProgress * this.config.phase1.preheatSteps),
+      ),
+    )
   }
 
   injectPreheat(): boolean {
@@ -836,9 +836,15 @@ export class GameEngine {
     const target = p.preheatTarget
     if (!target) return false
 
-    this.state.energy = this.state.energy.sub(this.getPreheatStepCost(target))
     const steps = this.config.phase1.preheatSteps
-    const done = Math.min(steps, Math.round(p.preheatProgress * steps) + 1)
+    const stepIndex = Math.min(
+      steps - 1,
+      Math.round(p.preheatProgress * steps),
+    )
+    this.state.energy = this.state.energy.sub(
+      this.getPreheatStepCost(target, stepIndex),
+    )
+    const done = Math.min(steps, stepIndex + 1)
     p.preheatProgress = done / steps
     p.preheatCooldown = done >= steps ? 0 : this.config.phase1.preheatCooldown
     return true
@@ -957,11 +963,6 @@ export class GameEngine {
           notComplete &&
           this.state.phase1.n.gte(this.config.phase1.autoSupportN)
         )
-      case 'pairProduction':
-        return (
-          phase === '1A' &&
-          this.state.phase1.n.gte(this.config.phase1.autoPairN)
-        )
       case 'resonanceActivate':
         return in1BOrLater
       case 'resonanceRefine':
@@ -1029,10 +1030,6 @@ export class GameEngine {
       buyResonance: (id) => this.activateResonance(id),
       refineResonance: (id) => this.refineResonance(id),
       buyHiggs: () => this.buyPhase1Support('higgs'),
-      pair: (multiplier) => {
-        if (this.state.phase !== '1A') return false
-        return this.pairProduce(multiplier)
-      },
     })
   }
 
@@ -1145,6 +1142,17 @@ export class GameEngine {
 
   /** 开发者通道：跳到第1阶段子阶段，补齐共振、调律与核子等前置状态。 */
   private devSetPhase1(phase: '1A' | '1B' | '1C' | '1D' | 'complete1'): boolean {
+    // 进入第1阶段意味着第0阶段已完成：补齐引力与暴胀前置，避免理论页回退为未解锁。
+    this.state.gravityUnlocked = true
+    this.state.compressionLevel = Math.max(
+      this.state.compressionLevel,
+      this.config.phase0.curvatureMaxLevel,
+    )
+    this.state.inflationLevel = Math.max(
+      this.state.inflationLevel,
+      this.config.phase0.inflationMaxLevel,
+    )
+    this.state.reheatProgress = D(1)
     this.unlockAllParticles()
     preparePhase1State(this.state)
     this.state.phase = phase

@@ -171,9 +171,6 @@ export function validateConfig(config: GameConfig): string[] {
     ['弱核力转换基础价格', p1.weakConversionBaseCost],
     ['比例控制器价格', p1.ratioControllerCost],
     ['调律重置价格', p1.tuningResetCost],
-    ['光子对产生解锁 N', p1.pairUnlockN],
-    ['光子对产生光子成本', p1.pairPhotonCost],
-    ['光子对产生夸克收益', p1.pairQuarkGain],
     ['真空冷却单次推进', p1.vacuumCoolingPerClick],
     ['真空冷却消耗秒数', p1.vacuumCoolingEnergySeconds],
     ['真空冷却冷却时间', p1.vacuumCoolingCooldown],
@@ -216,6 +213,12 @@ export function validateConfig(config: GameConfig): string[] {
 
   if (!Number.isFinite(p1.preheatCostRatio) || p1.preheatCostRatio <= 0 || p1.preheatCostRatio >= 1) {
     errors.push('弱电预热成本比例必须在 0～1 之间')
+  }
+  if (!Number.isFinite(p1.preheatCostGrowth) || p1.preheatCostGrowth <= 1) {
+    errors.push('弱电预热成本增长倍率必须大于 1')
+  }
+  if (!Number.isFinite(p1.particleProductionMultiplier) || p1.particleProductionMultiplier <= 0) {
+    errors.push('粒子生产倍率必须为正数')
   }
 
   for (const [label, value] of Object.entries(p1.resonanceBaseCost)) {

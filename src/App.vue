@@ -354,7 +354,6 @@ function handleHardReset(): void {
                 @buy-support="handleBuyPhase1Support"
                 @activate-resonance="handleActivateResonance"
                 @refine-resonance="handleRefineResonance"
-                @pair="store.pairProduce($event)"
                 @vacuum-cool="store.vacuumCool()"
                 @select-preheat="handleSelectPreheatTarget"
                 @inject-preheat="store.injectPreheat()"
